@@ -13047,33 +13047,25 @@ input:disabled + .admin-switch__track, input:disabled ~ .admin-switch__label {
   }
   .mmodal-panels {
     display: grid;
-    grid-template-columns: var(--pos-c1, 1.1fr) var(--pos-c2, 1fr) var(--pos-c3, 0.9fr) var(--pos-c4, 0.8fr);
+    grid-template-columns: var(--pos-c1, 1.35fr) var(--pos-c2, 1fr) var(--pos-c3, 0.95fr);
     gap: 1rem;
     height: clamp(380px, 78vh - 110px, 580px);
   }
   .mmodal-panels[data-layout=menu] {
-    --pos-c1: 1.9fr;
+    --pos-c1: 2.1fr;
     --pos-c2: 1fr;
-    --pos-c3: .8fr;
-    --pos-c4: .8fr;
+    --pos-c3: .9fr;
   }
   .mmodal-panels[data-layout=compact] {
     --pos-c1: 1fr;
     --pos-c2: 1fr;
     --pos-c3: 1fr;
-    --pos-c4: 1fr;
   }
   /*
    * Preferencias del mesero (ver getPosPrefs en punto-de-venta.js).
    * Todas se resuelven aquí: el JS solo escribe atributos data- sobre
    * .mmodal-panels, nunca vuelve a renderizar por un cambio de ajuste.
    */
-  .mmodal-panels[data-ocultos~=sugerencias] > #mmodal-panel-sugerencias {
-    display: none !important;
-  }
-  .mmodal-panels[data-ocultos~=sugerencias] {
-    grid-template-columns: var(--pos-c1, 1.1fr) var(--pos-c2, 1fr) var(--pos-c3, 0.9fr);
-  }
   .mmodal-panels[data-densidad=compacta] {
     --pos-fila-pad: .34rem .5rem;
     --pos-fila-gap: .28rem;

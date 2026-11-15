@@ -30,7 +30,7 @@ $ok=static function(array $r,string $msg)use($assert):array{$assert(($r['ok']??f
 try{
  $db->query('CREATE DATABASE `'.$name.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');$created=true;$db->select_db($name);
  $db->query('CREATE TABLE _cp_multinegocio_owner(token CHAR(64) PRIMARY KEY)');$s=$db->prepare('INSERT INTO _cp_multinegocio_owner VALUES (?)');$s->execute([$token]);
- foreach(['ddl','deploy','menu-restaurante','development'] as $file)SqlArchivo::ejecutar($db,$root.'/database/'.$file.'.sql');
+ foreach(['ddl','deploy','development'] as $file)SqlArchivo::ejecutar($db,$root.'/database/'.$file.'.sql');
  Model\ActiveRecord::setDB($db);
  $usuarios=[];$serv=[];
  foreach(['global','restaurante','panaderia'] as $ctx){$u=FixtureAutorizacion3B::usuario($db,'transfer_'.$ctx,[$ctx=>['permisos'=>['inventario'=>'editar']]]);$usuarios[$ctx]=$u['id'];$serv[$ctx]=new Services\Inventory\Transferencias($db,$u['id'],'contrasena');}

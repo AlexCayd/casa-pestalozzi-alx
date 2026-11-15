@@ -6,10 +6,16 @@ final class MenuVersionado3E
 {
     public static function archivos(string $root): array
     {
-        $manifest=json_decode((string)file_get_contents($root.'/database/menu-integridad.json'),true,512,JSON_THROW_ON_ERROR);
+        $manifest=json_decode((string)file_get_contents(__DIR__.'/menu-integridad.json'),true,512,JSON_THROW_ON_ERROR);
         if (($manifest['formato']??'')!=='casa-pestalozzi.menu-integridad' || ($manifest['version']??0)!==1) throw new RuntimeException('Manifiesto de menú desconocido.');
-        $sql=(string)file_get_contents($root.'/database/menu-restaurante.sql');
-        if (!hash_equals((string)$manifest['sql_sha256'],hash('sha256',str_replace("\r\n","\n",$sql)))) throw new RuntimeException('El DML del menú cambió respecto de su manifiesto.');
+        // El menú vive al final de deploy.sql entre dos marcas; se compara sólo
+        // ese bloque para que el resto del archivo pueda evolucionar.
+        $deploy=str_replace("\r\n","\n",(string)file_get_contents($root.'/database/deploy.sql'));
+        $inicio="-- menu-restaurante:inicio\n";$fin="-- menu-restaurante:fin\n";
+        $a=strpos($deploy,$inicio);$b=strpos($deploy,$fin);
+        if ($a===false || $b===false || $b<$a || substr_count($deploy,$inicio)!==1 || substr_count($deploy,$fin)!==1) throw new RuntimeException('deploy.sql debe contener una sola vez el bloque marcado del menú.');
+        $sql=substr($deploy,$a+strlen($inicio),$b-$a-strlen($inicio));
+        if (!hash_equals((string)$manifest['sql_sha256'],hash('sha256',$sql))) throw new RuntimeException('El DML del menú cambió respecto de su manifiesto.');
         $checks=1;
         foreach($manifest['imagenes'] as $image) {
             foreach(['fuente','publica'] as $key) {

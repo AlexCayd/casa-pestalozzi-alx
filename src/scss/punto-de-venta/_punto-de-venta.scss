@@ -3220,30 +3220,32 @@
 
   .mmodal-tabs { display: none; }
 
-  // Contenedor de 4 columnas con altura explícita. Los anchos son variables
-  // para poder alternar presets (Menú amplio / Equilibrado / Compacto) sin
-  // perder ninguna columna. Valores por defecto = equilibrado.
+  // Contenedor de 3 columnas con altura explícita: Menú, Pedido y Ticket. Eran
+  // 4; Sugerencias está comentada (nov 2026, «Panel 4» en punto-de-venta.js)
+  // y su ancho se lo lleva sobre todo el Menú, que es donde el mesero busca
+  // y donde una rejilla de platillos más ancha cabe en más columnas. Los
+  // anchos son variables para alternar presets (Menú amplio / Equilibrado /
+  // Compacto) sin perder ninguna columna. Valores por defecto = equilibrado.
+  // Para volver a la cuarta: `var(--pos-c4, .8fr)` aquí y en cada preset.
   .mmodal-panels {
     display: grid;
-    grid-template-columns: var(--pos-c1, 1.1fr) var(--pos-c2, 1fr) var(--pos-c3, .9fr) var(--pos-c4, .8fr);
+    grid-template-columns: var(--pos-c1, 1.35fr) var(--pos-c2, 1fr) var(--pos-c3, .95fr);
     gap: 1rem;
     height: clamp(380px, calc(78vh - 110px), 580px);
   }
 
   // Preset "Menú amplio": la columna del menú domina.
   .mmodal-panels[data-layout="menu"] {
-    --pos-c1: 1.9fr;
+    --pos-c1: 2.1fr;
     --pos-c2: 1fr;
-    --pos-c3: .8fr;
-    --pos-c4: .8fr;
+    --pos-c3: .9fr;
   }
 
-  // Preset "Compacto": columnas parejas y más angostas para ver todo de un vistazo.
+  // Preset "Compacto": columnas parejas para ver todo de un vistazo.
   .mmodal-panels[data-layout="compact"] {
     --pos-c1: 1fr;
     --pos-c2: 1fr;
     --pos-c3: 1fr;
-    --pos-c4: 1fr;
   }
 
   /*
@@ -3253,15 +3255,16 @@
    */
 
   // Ocultar columnas: el grid se recalcula con las que queden. Solo
-  // Sugerencias es ocultable; el panel del ticket es donde se confirma la
-  // entrega de cada platillo, así que siempre está a la vista.
-  .mmodal-panels[data-ocultos~="sugerencias"] > #mmodal-panel-sugerencias {
-    display: none !important;
-  }
-
-  .mmodal-panels[data-ocultos~="sugerencias"] {
-    grid-template-columns: var(--pos-c1, 1.1fr) var(--pos-c2, 1fr) var(--pos-c3, .9fr);
-  }
+  // Sugerencias era ocultable (el panel del ticket es donde se confirma la
+  // entrega de cada platillo, así que siempre está a la vista); con la
+  // columna comentada, la regla no tiene a quién ocultar.
+  // .mmodal-panels[data-ocultos~="sugerencias"] > #mmodal-panel-sugerencias {
+  //   display: none !important;
+  // }
+  //
+  // .mmodal-panels[data-ocultos~="sugerencias"] {
+  //   grid-template-columns: var(--pos-c1, 1.1fr) var(--pos-c2, 1fr) var(--pos-c3, .9fr);
+  // }
 
   // Densidad y escala tipográfica.
   .mmodal-panels[data-densidad="compacta"] {

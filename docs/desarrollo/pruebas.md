@@ -11,7 +11,7 @@ fixtures a la base operativa.
 | `npm run test:php` | PASS; incluye 17 contratos del Inicio M1.1 actualizado para Global sin Menú y con Inventario/Transferencias |
 | `npm run test:js` | PASS; incluye validación de 229 enlaces documentales, perfiles, confirmación y UI A4 |
 | M1 / `run-menu-m1.php` | PASS: 2,219 comprobaciones A4 en DB temporal |
-| A3 / `run-a3-datos-comerciales.php` | PASS: 59 comprobaciones; incluye filas compartidas heredadas construidas solo como fixture |
+| A3 / `run-a3-datos-comerciales.php` | Contrato A3 sobre una instalación nueva (A1/A3 en `ddl.sql`): datos comerciales por oferta, independencia por negocio, rollback y lectores; ya no prueba el corte de migración |
 | M2 / `run-articulos-m2.php` | PASS: 130 comprobaciones en DB temporal con A3 y M2 |
 | HTTP M2 / `pruebas-http-m2.php` | PASS: 27 comprobaciones con instalación 3E propia, incluida la ruta Global retirada |
 | Estructura histórica M1.2 | PASS: 16 comprobaciones; tablas, fixtures y migración repetida conservados |
@@ -61,9 +61,9 @@ por oferta. El final reutiliza `ingredientes` como maestro operativo único,
 con capacidades por unidad y elaboraciones versionadas. Oferta comercial,
 presentación, artículo y movimiento conservan autoridades separadas. El detalle,
 diagrama de relaciones y flujo están en [Arquitectura](../arquitectura.md).
-El SQL canónico es `database/actualizaciones/m2-articulos.sql`, equivalente al
-bloque M2 de `database/ddl.sql`; la aplicación repetida no altera los hashes de
-productos, ofertas, publicaciones, tickets, saldos y movimientos anteriores.
+El esquema M2 vive sólo en `database/ddl.sql`, sin migración aparte; la prueba
+comprueba que operar artículos no altera los hashes de productos, ofertas,
+publicaciones, tickets, saldos y movimientos anteriores.
 
 Los principales archivos son `services/Inventory/{Articulos,ResolucionArticulos,
 ConsumoOferta,Almacenes,AlmacenesConsumo}.php`,
@@ -525,7 +525,7 @@ o seguridad bloquea la candidatura a merge; no se etiqueta como mejora futura.
 node scripts/tests/run-reservaciones-notification-docs.cjs valida estructura
 de docs, contratos de transporte y enlaces locales con encabezados de las guías,
 n8n, README y CLAUDE. Para cambios documentales comprobar también PRODUCT, API,
-database/ANALITICAS y classes/Impresion/README: esos archivos quedan fuera de su
+docs/modulos/analiticas y classes/Impresion/README: esos archivos quedan fuera de su
 recorrido automático. Revisar enlaces internos y referencias a rutas retiradas.
 No modificar pruebas para permitir una limpieza incompatible con sus consumidores.
 

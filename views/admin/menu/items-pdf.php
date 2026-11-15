@@ -244,25 +244,40 @@ $romboMarco = 'data:image/svg+xml;base64,' . base64_encode(
     '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 9 9">'
     . '<path fill="' . $paleta['oro'] . '" d="M4.5 0 L9 4.5 L4.5 9 L0 4.5 Z"/></svg>'
 );
+// El rombo del filete de un aviso: sobre la placa verde va en el oro claro de
+// la banda (v_accent), no en el oro pleno, que sobre verde se apaga.
+$romboClaro = 'data:image/svg+xml;base64,' . base64_encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8">'
+    . '<path fill="' . $paleta['v_accent'] . '" d="M4 0 L8 4 L4 8 L0 4 Z"/></svg>'
+);
 // Un aviso: rotulo, titulo, filete y cuerpo. El titulo se escapa aqui; el
 // cuerpo llega ya escapado y traducido de AvisosCarta::html().
-$avisoBloque = static function (array $aviso) use ($rombo): string {
+$avisoBloque = static function (array $aviso) use ($romboClaro): string {
     return '<div class="aviso">'
         . '<p class="aviso__rotulo">AVISO</p>'
         . '<p class="aviso__titulo">' . htmlspecialchars((string) ($aviso['titulo'] ?? ''), ENT_QUOTES, 'UTF-8') . '</p>'
-        . '<table class="cat-filete aviso__filete"><tr><td class="linea"></td><td class="rombo"><img src="' . $rombo . '" alt=""></td><td class="linea"></td></tr></table>'
+        . '<table class="cat-filete aviso__filete"><tr><td class="linea"></td><td class="rombo"><img src="' . $romboClaro . '" alt=""></td><td class="linea"></td></tr></table>'
         . '<div class="aviso__cuerpo">' . (string) ($aviso['html'] ?? '') . '</div>'
         . '</div>';
 };
-// Los avisos van de dos en dos, como los platillos: una fila con una celda
-// por columna. Si sobra uno, va solo y centrado a lo ancho, como cuando la
-// carta tiene un unico aviso. `$ultimo` marca la ultima fila, que no se
-// separa de la despedida (ver .aviso-row.ultimo).
+// Los avisos van de dos en dos, como los platillos. Cada par es una tabla
+// propia dentro de una celda a lo ancho: la placa verde la pinta la CELDA, y
+// solo celdas de una misma fila miden lo mismo de alto (un <div> se queda en
+// lo que mide su texto y el par salia escalonado). Entre las dos, un medianil
+// vacio deja ver el papel. Si sobra uno, va solo y centrado con la misma
+// medida. `$ultimo` marca la ultima fila, que no se separa de la despedida
+// (ver .aviso-row.ultimo).
 $avisoFila = static function (array $par, bool $ultimo = false) use ($avisoBloque): string {
     $par = array_values($par);
     $celdas = count($par) === 2
-        ? '<td class="aviso-celda">' . $avisoBloque($par[0]) . '</td><td class="aviso-celda aviso-celda--der">' . $avisoBloque($par[1]) . '</td>'
-        : '<td class="aviso-solo" colspan="2">' . $avisoBloque($par[0]) . '</td>';
+        ? '<td class="aviso-par" colspan="2"><table class="avisos-placas"><tr>'
+            . '<td class="aviso-celda">' . $avisoBloque($par[0]) . '</td>'
+            . '<td class="aviso-medianil"></td>'
+            . '<td class="aviso-celda aviso-celda--der">' . $avisoBloque($par[1]) . '</td>'
+            . '</tr></table></td>'
+        : '<td class="aviso-solo" colspan="2"><table class="avisos-placas avisos-placas--solo"><tr>'
+            . '<td class="aviso-placa">' . $avisoBloque($par[0]) . '</td>'
+            . '</tr></table></td>';
     return '<tr class="aviso-row' . ($ultimo ? ' ultimo' : '') . '">' . $celdas . '</tr>';
 };
 ?>
@@ -751,36 +766,32 @@ $avisoFila = static function (array $par, bool $ultimo = false) use ($avisoBloqu
 
         /* Avisos del restaurante (Configuracion -> Avisos de la carta).
 
-           Hablan con la gramatica de un titulo de seccion, un escalon mas
-           abajo: rotulo en versales espaciadas (el de la banda), el titulo en
-           la serif y DEBAJO el filete de oro con el rombo, mas corto que el de
-           las secciones (84 contra 150px). Asi se leen como parte de la carta y
-           a la vez por debajo de «DESAYUNOS».
+           Placas de la banda. Antes hablaban con la gramatica de un titulo de
+           seccion —tinta verde sobre el mismo papel crema— y se perdian entre
+           los platillos: eran lo unico que el comensal tenia que leer y era lo
+           que menos se veia. Ahora cada aviso es una placa en el verde de la
+           banda de portada, con el mismo doble filete de oro claro que la
+           cierra: la carta se invierte en ese punto, como la portada, y el
+           aviso se lee como una tarjeta puesta sobre la mesa. Dentro, la
+           gramatica de siempre en los colores de la banda: rotulo en oro claro
+           (v_accent), titulo y negritas en crema (v_txt), cuerpo en v_txt_mute,
+           todos calculados para el verde por PaletaLanding.
 
-           Sin filetes largos. La primera version abria cada aviso con un filete
-           de canto a canto y lo cerraba con otro tenue, y en la hoja se
-           apilaban: bajo la banda, el filete del aviso era un tercer renglon de
-           la portada; entre dos avisos, cierre y apertura se leian como una
-           escalera de rayas; al pie de una hoja, el cierre caia a 24px del
-           filete del pie y hacia doble raya. Ahora a un aviso lo separa el
-           aire, como a una seccion de otra.
+           La placa la pinta la CELDA y no un <div>: solo las celdas de una
+           misma fila miden igual de alto, asi que un par de avisos de largo
+           distinto queda como dos placas parejas. Cada par es una tabla propia
+           (.avisos-placas) en una celda a lo ancho, con un medianil vacio que
+           deja ver el papel; separate y no collapse para que el doble filete
+           de cada placa no se funda con el del medianil.
 
-           Dos columnas, como los platillos: dos avisos por fila, cada uno
-           centrado en su mitad y alineados arriba para que rotulo y titulo
-           queden a la misma altura. En media columna el aviso ocupa el 86%
-           (unos 281px, ~49 caracteres de Montserrat a 10px) y entre los dos
-           queda un medianil de ~74px. Si sobra uno, va solo en el eje pero con
-           la MISMA medida: 41% de la tabla (~279px). Al 60% de antes (~409px,
-           ~71 caracteres) se veia como otro objeto, mas ancho que sus vecinos
-           y que el sello de la despedida; con la misma medida el cierre baja
-           en embudo: par, aviso solo, sello. Sin el filete vertical de los
-           platillos: se uniria con el de la ultima seccion y los avisos ya no
-           se leerian como cierre.
+           Medidas: en la hoja caben ~682px; cada placa del par mide ~332 con
+           22 de relleno, unos 50 caracteres de Montserrat a 10px. Una sola va
+           centrada con la mitad del ancho: la MISMA medida que las del par, y
+           el cierre baja en embudo: par, placa sola, sello.
 
            Una fila por par con page-break-inside: un aviso no se parte entre
            dos hojas. Todos van al final, entre la ultima fila y la despedida,
-           que sigue siendo lo ultimo de la carta. Nada va entre la portada y
-           la primera seccion: la carta abre con sus platillos.
+           que sigue siendo lo ultimo de la carta.
 
            Fuentes: la serif (Playfair) solo tiene Regular, asi que titulo y
            subtitulo van en normal (pedirle bold hacia que Dompdf cayera a
@@ -794,44 +805,60 @@ $avisoFila = static function (array $par, bool $ultimo = false) use ($avisoBloqu
             padding: 34px 14px 0;
             vertical-align: top;
         }
-        .aviso-row > td.aviso-celda { width: 50%; }
-        .aviso {
-            margin: 0 auto;
+        /* Dos filas de avisos seguidas: el mismo aire que el medianil, para
+           que las placas se lean como un solo bloque. */
+        .menu-table tbody .aviso-row + .aviso-row > td { padding-top: 18px; }
+        .avisos-placas {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+        .avisos-placas--solo { width: 50%; margin: 0 auto; }
+        .avisos-placas td { vertical-align: top; }
+        .avisos-placas .aviso-celda,
+        .avisos-placas .aviso-placa {
+            background-color: <?php echo $paleta['v_bg']; ?>;
+            border: 3px double <?php echo $paleta['v_accent']; ?>;
+            padding: 18px 22px 20px;
             text-align: center;
         }
-        .aviso-celda .aviso { width: 86%; }
-        .aviso-solo .aviso { width: 41%; }
+        .avisos-placas .aviso-celda { width: 49%; }
+        .avisos-placas .aviso-medianil { width: 2%; padding: 0; border: none; }
+        .aviso { text-align: center; }
         .aviso__rotulo {
             font-family: "Montserrat", sans-serif;
             font-weight: bold;
-            color: <?php echo $paleta['accent']; ?>;
+            color: <?php echo $paleta['v_accent']; ?>;
             font-size: 7.5px;
             letter-spacing: 3.5px;
         }
         .aviso__titulo {
             font-family: "Playfair Display", serif;
             font-weight: normal;
-            color: <?php echo $paleta['txt_strong']; ?>;
-            font-size: 15px;
+            color: <?php echo $paleta['v_txt']; ?>;
+            font-size: 17px;
             line-height: 0.95;
-            margin-top: 6px;
+            margin-top: 7px;
         }
-        .aviso__filete { width: 84px; margin: 8px auto 0; }
+        /* El filete de la placa, en oro claro: el de las secciones es oro
+           pleno y sobre verde no se ve. */
+        .aviso__filete { width: 84px; margin: 9px auto 0; }
+        .aviso__filete .linea { border-top: 1px solid <?php echo $paleta['v_accent']; ?>; }
         .aviso__cuerpo { margin-top: 4px; }
         .aviso__h2 {
             font-family: "Playfair Display", serif;
             font-weight: normal;
-            color: <?php echo $paleta['txt_strong']; ?>;
-            font-size: 12px;
+            color: <?php echo $paleta['v_txt']; ?>;
+            font-size: 12.5px;
             line-height: 0.95;
-            margin-top: 8px;
+            margin-top: 9px;
         }
         /* El mismo cuerpo e interlineado que la descripcion de un platillo
            (ver .dish-desc: 1.12 en Dompdf es 1.5 de verdad). */
         .aviso__p {
             font-family: "Montserrat", sans-serif;
             font-weight: normal;
-            color: <?php echo $paleta['txt_mute']; ?>;
+            color: <?php echo $paleta['v_txt_mute']; ?>;
             font-size: 10px;
             line-height: 1.12;
             margin-top: 5px;
@@ -839,7 +866,7 @@ $avisoFila = static function (array $par, bool $ultimo = false) use ($avisoBloqu
         .aviso__b {
             font-family: "Montserrat", sans-serif;
             font-weight: bold;
-            color: <?php echo $paleta['txt_strong']; ?>;
+            color: <?php echo $paleta['v_txt']; ?>;
         }
         /* Carta vacia: los avisos van bajo el mensaje, sin la tabla de dos
            columnas que los acomoda cuando hay platillos. */

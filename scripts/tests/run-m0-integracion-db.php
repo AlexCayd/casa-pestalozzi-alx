@@ -27,7 +27,7 @@ try {
     $db->query('CREATE TABLE _cp_multinegocio_owner(token CHAR(64) PRIMARY KEY)');
     $s = $db->prepare('INSERT INTO _cp_multinegocio_owner VALUES (?)'); $s->execute([$token]);
     // Sin marca _cp_instalacion_owner: reproduce la importación SQL directa.
-    foreach (['ddl','deploy','menu-restaurante','development'] as $sql) SqlArchivo::ejecutar($db, $root . '/database/' . $sql . '.sql');
+    foreach (['ddl','deploy','development'] as $sql) SqlArchivo::ejecutar($db, $root . '/database/' . $sql . '.sql');
     Model\ActiveRecord::setDB($db);
     $datos = probarDatos3E($db, $root, $count);
     $password = (string)($_ENV['DEV_SUPERADMIN_PASSWORD'] ?? getenv('DEV_SUPERADMIN_PASSWORD'));

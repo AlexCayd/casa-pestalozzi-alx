@@ -46,15 +46,15 @@ $operationalHeaderCenterHtml = $permisos['vender']
 ob_start();
 ?>
 <?php if ($permisos['hornear']): ?>
-  <button type="button" class="caja-accion" data-caja-abrir="horneada" aria-haspopup="dialog" aria-controls="caja-hoja-horneada">
+  <button type="button" class="caja-accion caja-accion--horneada" data-caja-abrir="horneada" aria-haspopup="dialog" aria-controls="caja-hoja-horneada">
     <?= admin_icon('area', 18) ?><span>Horneada</span>
   </button>
 <?php endif; ?>
 <?php if ($permisos['vender']): ?>
-  <button type="button" class="caja-accion" data-caja-abrir="tickets" aria-haspopup="dialog" aria-controls="caja-hoja-tickets">
+  <button type="button" class="caja-accion caja-accion--tickets" data-caja-abrir="tickets" aria-haspopup="dialog" aria-controls="caja-hoja-tickets">
     <?= admin_icon('tickets', 18) ?><span>Tickets</span>
   </button>
-  <button type="button" class="caja-accion" data-caja-abrir="corte" aria-haspopup="dialog" aria-controls="caja-hoja-corte">
+  <button type="button" class="caja-accion caja-accion--corte" data-caja-abrir="corte" aria-haspopup="dialog" aria-controls="caja-hoja-corte">
     <?= admin_icon('caja', 18) ?><span>Corte</span>
   </button>
 <?php endif; ?>
@@ -150,8 +150,18 @@ ob_start();
   </section>
 <?php endforeach; ?>
 
-<?php /* Íconos del catálogo de la casa (admin_icon) para el JS. */ ?>
-<?php foreach (['mas', 'menos', 'cerrar', 'check', 'basura', 'imprimir', 'alerta', 'chevron-derecha', 'reloj'] as $icono): ?>
+<?php /* Íconos del catálogo de la casa (admin_icon) para el JS, más los op-* que
+   usan las opciones de la carta (la hoja por pasos los pinta en sus teselas). */
+$iconosCaja = ['mas', 'menos', 'cerrar', 'check', 'basura', 'imprimir', 'alerta', 'chevron-derecha', 'chevron-izquierda', 'reloj'];
+foreach (($estado['catalogo']['productos'] ?? []) as $productoCaja) {
+    foreach (($productoCaja['g'] ?? []) as $grupoCaja) {
+        foreach (($grupoCaja['o'] ?? []) as $opcionCaja) {
+            if (!empty($opcionCaja['i'])) $iconosCaja[] = (string)$opcionCaja['i'];
+        }
+    }
+}
+?>
+<?php foreach (array_unique($iconosCaja) as $icono): ?>
   <template data-caja-icono="<?= $h($icono) ?>"><?= admin_icon($icono, 18) ?></template>
 <?php endforeach; ?>
 <?php

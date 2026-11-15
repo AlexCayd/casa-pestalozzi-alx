@@ -110,6 +110,9 @@ final class AdminContextosController
             catch (\Services\Inventory\InventarioError) { /* Sin módulos globales autorizados no hay biblioteca. */ }
         }
         $inicio=\Services\Security\InicioAdministrativo::preparar($perfil,$ctx,\Services\Security\ContextoNegocio::nivelAuth(),$documentos);
+        // Lo último que esta persona abrió en este ámbito va primero. Sólo
+        // reordena las tarjetas que el perfil ya autorizó arriba.
+        $inicio['recientesInicio']=\Services\Security\VisitasModulos::recientes((int)($perfil['id']??0),(int)($perfil['ambitos'][$ctx]['id']??0));
         AdminController::render('contextos/inicio', array_merge($inicio, [
             'nombreInicio'=>Contextos::NOMBRES[$ctx],
             'activeModule' => 'inicio',

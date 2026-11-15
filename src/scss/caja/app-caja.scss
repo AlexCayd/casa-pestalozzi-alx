@@ -2,16 +2,29 @@
 //
 // Se carga DESPUÉS de operation.css: hereda de ahí los tokens del sistema
 // administrativo (tema oscuro forzado), el shell y el header de piso. Esta
-// hoja sólo trae las piezas propias del mostrador. Ningún color nuevo: el
-// sistema es blanco y negro a propósito, y el color sólo dice estado (ámbar:
-// quedan pocas; rojo: quitar o anular). La caja se distingue del POS de
-// Restaurante por su forma —teclas partidas en gajos, el filete de vitrina,
-// la tecla que crece en su sitio— no por una paleta.
+// hoja sólo trae las piezas propias del mostrador.
+//
+// Color (decisión del producto, nov 2026: la caja en blanco y negro se leía
+// toda al mismo peso). La vitrina se lee POR FAMILIAS: cada categoría tiene
+// uno de los cuatro colores del panel —rojo, azul, amarillo y verde, a
+// pedido del usuario—, el mismo en su chip, en sus teclas y en el punto de
+// sus líneas del ticket. Encima de eso:
+//   1. el cobro: la losa de papel del total y Efectivo amarillo / Tarjeta
+//      azul (los colores del corte), que se encienden con la primera pieza;
+//   2. las teclas, en el relleno de su familia;
+//   3. las acciones del encabezado, cada una en su color con texto blanco
+//      (Horneada verde, Tickets azul, Corte rojo), y el resto del cromo
+//      (búsqueda, hojas) en neutro sólido.
+// «Pocas piezas» ya no puede ser un relleno ámbar (hay teclas amarillas): es
+// una pastilla oscura con la cifra en ámbar. Todo control lleva relleno OPACO, como
+// en el POS de Restaurante («POS en sólido»): nada de tintes con
+// `transparent` ni botones de sólo contorno.
 //
 // Voz tipográfica: la del piso (_voz.scss). Satoshi para palabras, Geist Mono
 // para rótulos y cifras en columna, Expose sólo para los carteles (total,
 // cambio, ventas del corte).
 
+@use 'sass:list';
 @use '../punto-de-venta/voz' as *;
 
 $compacto: 959px;
@@ -19,6 +32,41 @@ $compacto: 959px;
 // 0,6,1: un campo propio de la caja repite la cadena para poder ganarles.
 $campo: ':not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"])';
 $telefono: 560px;
+
+// Familias de la vitrina: los cuatro colores del panel, en el orden que pidió
+// el usuario (nov 2026): rojo, azul, amarillo y verde. Cada una es
+// [color, % del color en la mezcla con la tinta, tinta encima, % de la tinta
+// en el texto secundario]. Son los mismos rellenos del «POS en sólido»: rojo
+// puro, azul al 78 % y verde al 75 % llevan papel (4.6, 5.0 y 4.7:1). Todas
+// las teclas llevan texto blanco, también el amarillo (decisión del usuario,
+// nov 2026), aunque el ámbar puro con papel mide 1.8:1, bajo el mínimo de
+// 4.5:1: se prefirió una sola tinta en toda la vitrina. Sobre papel el
+// secundario no puede aclararse sin perder más contraste: es la misma tinta.
+// caja.js pone data-fam = el color de la categoría (el primer valor: el token
+// --admin-c-<color>), que resuelve el servidor: el elegido en el Menú o, en
+// automático, el de su posición en la carta, repartiendo esta lista en orden
+// (con cinco categorías la quinta repite el rojo, cuatro chips más allá:
+// nunca al lado). Los nombres son los del ENUM categorias.color y de
+// Model\CategoriasMenu::COLORES; la muestra del formulario de categoría
+// (menu.scss) repite estos rellenos.
+$familias: (
+  (rojo, 100%, paper, 100%),
+  (azul, 78%, paper, 100%),
+  (ambar, 100%, paper, 100%),
+  (verde, 75%, paper, 100%),
+);
+
+// Pocas piezas: la cifra en una pastilla de TINTA con la cifra en ámbar
+// (10.7:1). Ahora el amarillo también es familia, así que la señal no puede
+// ser un relleno ámbar (sobre una tecla amarilla desaparecía): es una forma
+// oscura que aparece, visible sobre los cuatro colores.
+@mixin pastilla-aviso {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--caja-aviso-pastilla);
+  color: var(--caja-aviso);
+  font-weight: 600;
+}
 
 // Todo cuelga de .caja-page (la clase del <body>): .admin-body button, p,
 // input y h1…h3 del sistema pesan más que una clase sola, y aquí cada pieza
@@ -32,9 +80,117 @@ $telefono: 560px;
     --caja-tecla-min: 168px;
     --caja-ease: var(--admin-ease);
     --caja-t: var(--admin-t-base);
+
+    // ── Rellenos sólidos con su tinta (texto ≥ 4.5:1, medido en oscuro) ──
+    // Mismos valores que los --pos-solido-* del POS de Restaurante, que sólo
+    // existen dentro de .mapa-page; aquí con nombre propio para no acoplar
+    // caja.css al bundle del POS.
+    --caja-neutro: var(--admin-gris-5);            // papel encima 9.7:1
+    --caja-neutro-hover: var(--admin-gris-6);      // 6.9:1
+    --caja-neutro-suave: var(--admin-gris-4);      // controles que se repiten en lista: 12.5:1
+    --caja-neutro-tinta: var(--admin-text);
+    --caja-activo: var(--admin-accent);            // elegido: papel con tinta
+    --caja-activo-tinta: var(--admin-on-accent);
+    --caja-apagado: var(--admin-gris-3);           // deshabilitado o en espera: muted encima 6.2:1
+    --caja-apagado-tinta: var(--admin-muted);
+    --caja-peligro: var(--admin-c-rojo);           // papel 4.58:1
+    --caja-peligro-tinta: var(--admin-on-danger);
+    --caja-aviso: var(--admin-c-ambar);            // pocas / agotado: tinta 10.7:1
+    --caja-aviso-pastilla: var(--admin-ink);       // la pastilla de pocas: ámbar encima 10.7:1
+    // Cobro: Efectivo en el ámbar puro, el color del corte, con texto blanco
+    // como las teclas amarillas (decisión del usuario: papel 1.8:1, bajo el
+    // mínimo). El hover oscurece y el papel gana algo de contraste.
+    --caja-efectivo: var(--admin-c-ambar);
+    --caja-efectivo-hover: color-mix(in srgb, var(--admin-c-ambar) 86%, var(--admin-ink));
+    // Tarjeta: el mismo azul hondo con papel que la familia azul y Tickets
+    // (5.0:1), no el puro con tinta: dos azules distintos en la misma
+    // pantalla se leían como dos cosas.
+    --caja-tarjeta: color-mix(in srgb, var(--admin-c-azul) 78%, var(--admin-ink));
+    --caja-tarjeta-hover: color-mix(in srgb, var(--admin-c-azul) 66%, var(--admin-ink));
+    --caja-tarjeta-tinta: var(--admin-paper);
+    --caja-cobro-tinta: var(--admin-paper);
+    // Acciones del encabezado: fondo sólido y texto blanco (pedido del
+    // usuario), con los rellenos del panel que lo sostienen ≥ 4.5:1. Horneada
+    // en verde (suma piezas), Tickets en azul (consulta), Corte en rojo (el
+    // cierre). El hover oscurece y el papel gana contraste.
+    --caja-horno: color-mix(in srgb, var(--admin-c-verde) 75%, var(--admin-ink));   // papel 4.7:1
+    --caja-horno-hover: color-mix(in srgb, var(--admin-c-verde) 64%, var(--admin-ink));
+    --caja-horno-tinta: var(--admin-paper);
+    --caja-consulta: color-mix(in srgb, var(--admin-c-azul) 78%, var(--admin-ink)); // papel 5.0:1
+    --caja-consulta-hover: color-mix(in srgb, var(--admin-c-azul) 66%, var(--admin-ink));
+    --caja-cierre: var(--admin-c-rojo);                                            // papel 4.6:1
+    --caja-cierre-hover: color-mix(in srgb, var(--admin-c-rojo) 86%, var(--admin-ink));
+    --caja-accion-tinta: var(--admin-paper);
+    // Cobrado: el verde «ok» del POS (75 % con tinta), con papel 4.7:1.
+    --caja-ok: color-mix(in srgb, var(--admin-c-verde) 75%, var(--admin-ink));
+    --caja-ok-tinta: var(--admin-paper);
+    // La losa: la cifra que se lee de lejos (total, cambio listo) va en papel.
+    --caja-losa: var(--caja-activo);
+    --caja-losa-tinta: var(--caja-activo-tinta);
+    --caja-losa-rotulo: color-mix(in srgb, var(--admin-on-accent) 64%, var(--admin-accent)); // 5.9:1
+
+    // La hoja de opciones por pasos es la del POS de Restaurante (.mmodal-opts
+    // y .mmodal-btn, que ya vienen en operation.css) y pinta con sus
+    // --pos-solido-*, que allá sólo existen dentro de .mapa-page. Aquí los
+    // mismos rellenos, salvo la tinta del ámbar: en la caja todo texto sobre
+    // amarillo va en blanco, como sus teclas.
+    --pos-solido-neutro: var(--caja-neutro);
+    --pos-solido-neutro-hover: var(--caja-neutro-hover);
+    --pos-solido-neutro-tinta: var(--caja-neutro-tinta);
+    --pos-solido-activo: var(--caja-activo);
+    --pos-solido-activo-tinta: var(--caja-activo-tinta);
+    --pos-solido-aviso: var(--admin-c-ambar);
+    --pos-solido-aviso-tinta: var(--admin-paper);
+
+    // Familia por omisión (el chip «Todo» y cualquier pieza sin data-fam):
+    // neutro. Las de verdad las declara el bucle de abajo.
+    --caja-fam: var(--admin-gris-8);
+    --caja-fam-fondo: var(--caja-neutro);
+    --caja-fam-tinta: var(--caja-neutro-tinta);
+
     background: var(--admin-bg);
     height: 100dvh;
     overflow: hidden;
+  }
+
+  // Un color por familia. --caja-fam es el puro (marcas pequeñas: el punto de
+  // la línea del ticket) y --caja-fam-fondo el relleno de chips y teclas, con
+  // su tinta (papel o tinta, ver $familias). El relleno no depende del tema:
+  // se mezcla con --admin-ink, no con el fondo.
+  @each $f in $familias {
+    $nombre: list.nth($f, 1);
+    $color: var(--admin-c-#{$nombre});
+    $fondo: $color;
+    @if list.nth($f, 2) != 100% { $fondo: color-mix(in srgb, $color list.nth($f, 2), var(--admin-ink)); }
+    [data-fam="#{$nombre}"] {
+      --caja-fam: #{$color};
+      --caja-fam-fondo: #{$fondo};
+      --caja-fam-tinta: var(--admin-#{list.nth($f, 3)});
+      --caja-fam-sec-pct: #{list.nth($f, 4)};
+    }
+  }
+
+  // Derivados, redeclarados en cada [data-fam] para que se resuelvan con SU
+  // familia (una custom property con var() se calcula donde se declara).
+  // Todos oscurecen el relleno, así que con el papel encima el contraste
+  // sube (hover y presión se leen mejor que la tecla). El canto es el mismo
+  // relleno: la tecla es un bloque.
+  &,
+  [data-fam] {
+    --caja-fam-alza: color-mix(in srgb, var(--caja-fam-fondo) 88%, var(--admin-ink));
+    --caja-fam-hondo: color-mix(in srgb, var(--caja-fam-fondo) 80%, var(--admin-ink));
+    --caja-fam-hundido: color-mix(in srgb, var(--caja-fam-fondo) 84%, var(--admin-ink));
+    --caja-fam-borde: var(--caja-fam-fondo);
+    --caja-fam-sec: color-mix(in srgb, var(--caja-fam-tinta) var(--caja-fam-sec-pct, 86%), var(--caja-fam-fondo));
+  }
+
+  // Controles secundarios (muestras, paso −/+, cerrar): neutro por omisión;
+  // dentro de una tecla hablan el color de su familia (.caja-tecla) y en las
+  // listas, el neutro suave (.caja-linea, .caja-horno).
+  & {
+    --caja-control: var(--caja-neutro);
+    --caja-control-hover: var(--caja-neutro-hover);
+    --caja-control-tinta: var(--caja-neutro-tinta);
   }
 
   // El shell de piso pone su propio margen alrededor: la caja ocupa el alto
@@ -81,21 +237,46 @@ $telefono: 560px;
     gap: 8px;
     min-height: 40px;
     padding: 0 14px 0 12px;
-    border: 1px solid var(--admin-border);
+    // Neutro sólido. El canto en border-strong es lo que da el 3:1 del
+    // control contra la barra (el gris-5 solo se queda en 1.9:1), como en el POS.
+    border: 1px solid var(--admin-border-strong);
     border-radius: 999px;
-    background: transparent;
-    color: var(--admin-text);
+    background: var(--caja-neutro);
+    color: var(--caja-neutro-tinta);
     cursor: pointer;
     transition: background var(--admin-t-fast) var(--caja-ease), border-color var(--admin-t-fast) var(--caja-ease);
 
     svg { flex: none; stroke-width: 1.75; }
 
     @media (hover: hover) and (pointer: fine) {
-      &:hover { background: var(--admin-surface); border-color: var(--admin-border-strong); }
+      &:hover { background: var(--caja-neutro-hover); }
     }
-    &:active { background: var(--admin-surface-soft); }
+    &:active { background: var(--caja-neutro-hover); }
 
-    @media (max-width: 760px) {
+    // El anillo translúcido del header se pierde sobre un relleno: aquí el
+    // doble anillo del panel (halo del fondo + papel), que se ve sobre todo.
+    &:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--admin-bg), 0 0 0 4px var(--admin-accent); }
+
+    // Las tres acciones del encabezado, cada una en su relleno sólido con
+    // texto blanco: Horneada verde, Tickets azul, Corte rojo (tokens arriba).
+    // El color dice cuál es cuál también cuando bajo 960 px quedan en icono.
+    @each $accion, $fondo, $hover in (horneada, horno, horno-hover), (tickets, consulta, consulta-hover), (corte, cierre, cierre-hover) {
+      &--#{$accion} {
+        border-color: var(--caja-#{$fondo});
+        background: var(--caja-#{$fondo});
+        color: var(--caja-accion-tinta);
+
+        @media (hover: hover) and (pointer: fine) {
+          &:hover { border-color: var(--caja-#{$hover}); background: var(--caja-#{$hover}); color: var(--caja-accion-tinta); }
+        }
+        &:active { border-color: var(--caja-#{$hover}); background: var(--caja-#{$hover}); }
+      }
+    }
+
+    // Hasta la tableta vertical (y no sólo bajo 760): entre 760 y 960 px el
+    // título, el pulso del día y tres acciones con texto no caben, y la
+    // cápsula «HOY» se montaba sobre Horneada. El texto sigue para el lector.
+    @media (max-width: $compacto) {
       width: 40px;
       padding: 0;
       justify-content: center;
@@ -112,15 +293,54 @@ $telefono: 560px;
     .operational-header__user-chevron { display: none; }
   }
 
+  // Avatar y salir: el mismo tratamiento sólido que el POS (_header.scss lo
+  // acota a .mapa-page). Repetido aquí y no allí: es la hoja de la caja.
+  .operational-header__user--menu {
+    border-color: var(--admin-border-strong);
+    background: var(--caja-neutro);
+    color: var(--caja-neutro-tinta);
+
+    &:hover { border-color: var(--admin-line-strong); background: var(--caja-neutro-hover); }
+
+    &[aria-expanded="true"] {
+      border-color: var(--caja-activo);
+      background: var(--caja-activo);
+      color: var(--caja-activo-tinta);
+
+      .operational-header__user-avatar { background: var(--caja-activo-tinta); color: var(--caja-activo); }
+    }
+  }
+
+  // El chevron sigue al botón: en muted caía a 2.9:1 sobre el gris del hover.
+  .operational-header .operational-header__user--menu .operational-header__user-chevron { color: inherit; }
+
+  // Salir: neutro en reposo, rojo pleno al tocarlo (papel 4.58:1).
+  .operational-header__logout {
+    border-color: var(--admin-border-strong);
+    background: var(--caja-neutro);
+    color: var(--caja-neutro-tinta);
+
+    &:hover,
+    &:active { border-color: var(--caja-peligro); background: var(--caja-peligro); color: var(--caja-peligro-tinta); }
+  }
+
+  .operational-header__user--menu:focus-visible,
+  .operational-header__logout:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--admin-bg), 0 0 0 4px var(--admin-accent); }
+
+  // El pulso del día en su cápsula sólida: el importe en papel y a 600, el
+  // rótulo en muted (faint sobre gris-3 daría 4.0:1).
   .caja-pulso {
     display: flex;
     align-items: baseline;
     gap: 10px;
     margin: 0;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--caja-apagado);
     white-space: nowrap;
 
-    &__rotulo { @include rotulo(11px); color: var(--admin-faint); }
-    &__dato { @include cifra-columna; font-size: var(--operational-text-base); color: var(--admin-muted); }
+    &__rotulo { @include rotulo(11px); color: var(--admin-muted); }
+    &__dato { @include cifra-columna; font-size: var(--operational-text-base); font-weight: 600; color: var(--admin-text); }
 
     @media (max-width: 760px) { display: none; }
   }
@@ -183,7 +403,7 @@ $telefono: 560px;
       font-weight: 500;
 
       box-shadow: none;
-      &::placeholder { color: var(--admin-faint); }
+      &::placeholder { color: var(--admin-muted); }
       &:hover { border-color: var(--admin-border-strong); box-shadow: none; }
       &:focus { outline: none; border-color: var(--admin-border-strong); background: var(--admin-surface); box-shadow: var(--admin-focus-ring); }
       &::-webkit-search-cancel-button { display: none; }
@@ -196,62 +416,63 @@ $telefono: 560px;
     &--hoja { flex: none; margin: 0 0 12px; }
   }
 
+  // Todas las familias a la vista, siempre. Antes la fila se desplazaba de
+  // lado bajo un desvanecido y la última («Cafetería») quedaba cortada: una
+  // categoría que no se ve es una categoría que no existe para quien cobra.
+  // Si no caben en un renglón, bajan al siguiente.
   .caja-familias {
     display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
     gap: 6px;
     min-width: 0;
-    // El desbordamiento recorta también en vertical: 4 px de aire (y el mismo
-    // margen negativo, para no mover la fila) dejan entero el anillo de foco.
-    margin: -4px;
-    padding: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-    // Sin esto el imán alinea la primera familia al borde del padding y la
-    // fila arranca 4 px corrida respecto a la búsqueda.
-    scroll-padding-inline: 4px;
-    mask-image: linear-gradient(to right, var(--admin-ink) calc(100% - 28px), transparent);
-
-    &::-webkit-scrollbar { display: none; }
   }
 
+  // Los chips son la leyenda: cada familia en el relleno de sus teclas, «Todo»
+  // en neutro. La elegida se invierte a papel con tinta —el «elegido» de todo
+  // el piso, y un salto de luminancia de 7:1 que no depende del tono— y
+  // conserva su color en un aro interior de 3 px (relleno sobre papel: 7.2:1).
+  // box-shadow y no borde: el chip no cambia de tamaño al elegirse.
   .caja-familia {
     @include control(var(--operational-text-sm));
     flex: none;
     min-height: 40px;
     padding: 0 16px;
-    border: 1px solid transparent;
+    border: 0;
     border-radius: 999px;
-    background: transparent;
-    color: var(--admin-muted);
+    background: var(--caja-fam-fondo);
+    color: var(--caja-fam-tinta);
     cursor: pointer;
-    scroll-snap-align: start;
-    transition: color var(--admin-t-fast), background var(--admin-t-fast), border-color var(--admin-t-fast);
+    transition: color var(--admin-t-fast), background var(--admin-t-fast), box-shadow var(--admin-t-fast);
 
-    @media (hover: hover) and (pointer: fine) { &:hover { color: var(--admin-text); border-color: var(--admin-border); } }
+    @media (hover: hover) and (pointer: fine) { &:hover:not(.is-activa) { background: var(--caja-fam-alza); } }
     @media (pointer: coarse) { min-height: 44px; }
 
     &.is-activa {
-      background: var(--admin-accent);
-      color: var(--admin-on-accent);
+      background: var(--caja-activo);
+      color: var(--caja-activo-tinta);
+      box-shadow: inset 0 0 0 3px var(--caja-fam-fondo);
     }
+    &.is-activa:not([data-fam]) { box-shadow: none; }
+    // Con teclado: el doble anillo por fuera del aro de familia.
+    &.is-activa:focus-visible { box-shadow: inset 0 0 0 3px var(--caja-fam-fondo), 0 0 0 2px var(--admin-bg), 0 0 0 4px var(--admin-accent); }
   }
 
   // ── Las teclas ──────────────────────────────────────────────────
   .caja-teclas {
     // Posicionada: es el offsetParent de las teclas, y caja.js mide con
-    // offsetTop/offsetLeft (geometría de layout, sin el transform del FLIP).
+    // offsetTop/offsetLeft (geometría de layout, sin transforms) para las
+    // flechas del teclado.
     position: relative;
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--caja-tecla-min), 1fr));
     // max-content y no minmax(118px, auto): con alto definido, la rejilla
-    // repartía el alto disponible y recortaba los gajos.
+    // repartía el alto disponible y recortaba las teclas.
     grid-auto-rows: max-content;
-    // Sin `dense`: subía una vecina al hueco de la tecla extendida y el orden
-    // visual dejaba de ser el del DOM (Tab y las flechas saltaban hacia
-    // arriba). caja.js ya coloca la tecla abierta al final de su fila.
+    // Sin `dense`: una vecina podía subir a un hueco y el orden visual dejaba
+    // de ser el del DOM (Tab y las flechas saltaban hacia arriba).
     grid-auto-flow: row;
     align-content: start;
     gap: var(--caja-gap);
@@ -262,47 +483,43 @@ $telefono: 560px;
     scrollbar-color: var(--admin-border) transparent;
   }
 
+  // La tecla va en el relleno de su familia, con tinta papel. Sin pieza de
+  // vitrina (bebidas, pz null) es igual de familia, sólo sin filete ni cifra.
   .caja-tecla {
+    --caja-control: var(--caja-fam-fondo);
+    --caja-control-hover: var(--caja-fam-alza);
+    --caja-control-tinta: var(--caja-fam-tinta);
     position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    border: 1px solid var(--admin-border-soft);
+    border: 1px solid var(--caja-fam-borde);
     border-radius: var(--caja-radio);
-    background: var(--admin-surface);
+    background: var(--caja-fam-fondo);
+    color: var(--caja-fam-tinta);
+    // El canto de luz de arriba no es un relleno: es el brillo de superficie
+    // del tema oscuro, translúcido a propósito.
     box-shadow: inset 0 1px 0 var(--admin-edge);
     overflow: hidden;
     transition: border-color var(--admin-t-fast) var(--caja-ease), background var(--admin-t-fast) var(--caja-ease);
 
-    &.is-en-ticket { border-color: var(--admin-border-strong); }
-    // Abierta, la tecla ocupa la fila entera: así no estira a sus vecinas y
-    // las filas de abajo se apartan. A la izquierda queda la tecla de siempre;
-    // a la derecha, sus opciones.
-    &.is-abierta {
-      grid-column: 1 / -1;
-      flex-direction: row;
-      border-color: var(--admin-border-strong);
-      background: var(--admin-surface-soft);
+    // En la venta: canto de papel además del disco ×n. Repasar el ticket en
+    // la rejilla es buscar los cantos claros.
+    &.is-en-ticket { border-color: var(--caja-fam-tinta); }
 
-      > .caja-tecla__principal {
-        flex: 0 0 clamp(180px, 22%, 240px);
-        border-right: 1px solid var(--admin-border-soft);
-      }
-
-      > .caja-tecla__cuenta { right: auto; left: calc(clamp(180px, 22%, 240px) - 42px); }
-
-      @media (max-width: 560px) {
-        flex-direction: column;
-        > .caja-tecla__principal { flex: 0 0 auto; min-height: 88px; border-right: 0; border-bottom: 1px solid var(--admin-border-soft); border-radius: calc(var(--caja-radio) - 1px) calc(var(--caja-radio) - 1px) 0 0; }
-        > .caja-tecla__cuenta { left: auto; right: 12px; }
-      }
+    // Agotada: pierde el relleno de familia y queda en gris
+    // sólido, como una charola vacía; el canto conserva un rastro de su color.
+    // Se sigue vendiendo: el nombre baja a muted, no a deshabilitado.
+    &.is-agotada {
+      --caja-fam-fondo: var(--admin-surface-soft);
+      --caja-fam-tinta: var(--admin-text);
     }
   }
 
   .caja-tecla__principal {
     position: relative;
     // Crece pero no encoge: con min-height explícito el botón podía achicarse
-    // por debajo de su contenido y el precio se montaba en los gajos.
+    // por debajo de su contenido y el precio se salía de la tecla.
     flex: 1 0 auto;
     display: flex;
     flex-direction: column;
@@ -312,24 +529,31 @@ $telefono: 560px;
     min-height: 118px;
     padding: 16px 16px 18px;
     border: 0;
+    // Transparente sobre el relleno sólido de la tecla: deja ver su familia.
     background: transparent;
-    color: var(--admin-text);
+    color: var(--caja-fam-tinta);
     text-align: left;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     transition: background var(--admin-t-fast) var(--caja-ease), transform 120ms ease-out;
 
-    @media (hover: hover) and (pointer: fine) { &:hover { background: color-mix(in srgb, var(--admin-paper) 4%, transparent); } }
-    &:active { background: color-mix(in srgb, var(--admin-paper) 8%, transparent); transform: scale(.985); }
+    // En oscuro la elevación sube con la luz: el hover aviva la familia (14 %
+    // más de su puro; papel encima ≥ 5.8:1) y la presión la hunde hacia la
+    // tinta, que es lo que se siente como «apretar».
+    @media (hover: hover) and (pointer: fine) { &:hover { background: var(--caja-fam-alza); } }
+    &:active { background: var(--caja-fam-hundido); transform: scale(.985); }
 
     // El anillo del panel es una sombra POR FUERA, y la tecla recorta
-    // (overflow: hidden, por los gajos y el filete): con teclado la tecla con
-    // el foco no se distinguía de las demás. Aquí va por dentro, a 5 px del
-    // canto y con el radio de la tecla: se ve igual en la primera columna,
-    // en la tecla extendida y con la rejilla desplazada.
+    // (overflow: hidden, por el filete): con teclado la tecla con el foco no
+    // se distinguía de las demás. Aquí va por dentro, a 5 px del canto y con
+    // el radio de la tecla: se ve igual en la primera columna y con la
+    // rejilla desplazada.
     border-radius: calc(var(--caja-radio) - 1px);
-    &:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: -5px; box-shadow: none; }
+    // Bicolor: el papel solo sobre el ámbar mide 1.8:1 (el anillo no se veía
+    // en la familia amarilla); la franja de tinta junto a él da 10.7:1 ahí, y
+    // en rojo, azul y verde manda el papel (≥ 4.6:1). Ninguno cambia el relleno.
+    &:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: -5px; box-shadow: inset 0 0 0 3px var(--admin-ink); }
   }
 
   .caja-tecla__nombre {
@@ -351,10 +575,12 @@ $telefono: 560px;
     gap: 8px;
   }
 
+  // Precio y piezas en el secundario de la familia: papel al 86 % sobre su
+  // relleno (≥ 5.7:1; 4.7:1 en hover). El gris muted sobre color se veía sucio.
   .caja-tecla__precio {
     @include cifra-columna;
     font-size: var(--operational-text-base);
-    color: var(--admin-muted);
+    color: var(--caja-fam-sec);
   }
 
   // Piezas en vitrina: la cifra a la derecha, en mono, sin rótulo (el filete
@@ -362,21 +588,22 @@ $telefono: 560px;
   .caja-piezas {
     @include cifra-columna;
     font-size: var(--operational-text-sm);
-    color: var(--admin-faint);
+    color: var(--caja-fam-sec);
 
     &.is-agotada .caja-piezas__n { color: var(--admin-warning-text); }
   }
 
-  // El filete de vitrina: se vacía conforme se vende. Ámbar con pocas; sin
-  // relleno y con «Agotado» en cero.
+  // El filete de vitrina: se vacía conforme se vende. Ranura en el hondo de la
+  // familia y nivel en su secundario (8:1 entre ellos); ámbar con pocas;
+  // vacío y con «Agotado» en cero.
   .caja-tecla__medidor {
     position: absolute;
     left: 16px;
     right: 16px;
     bottom: 0;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--admin-border-soft);
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--caja-fam-hondo);
     overflow: hidden;
 
     &::after {
@@ -385,7 +612,7 @@ $telefono: 560px;
       inset: 0;
       transform-origin: left;
       transform: scaleX(var(--nivel, 0));
-      background: color-mix(in srgb, var(--admin-text) 62%, transparent);
+      background: var(--caja-fam-sec);
       transition: transform var(--admin-t-slow) var(--caja-ease), background var(--admin-t-base);
     }
 
@@ -395,9 +622,11 @@ $telefono: 560px;
     .caja-tecla__nombre { color: var(--admin-muted); }
     .caja-tecla__precio::after {
       @include rotulo(10px);
+      @include pastilla-aviso;
       content: 'Agotado';
+      display: inline-block;
       margin-left: 8px;
-      color: var(--admin-warning-text);
+      padding: 2px 8px;
     }
   }
 
@@ -428,16 +657,10 @@ $telefono: 560px;
 
   // Estados de la tecla escritos enteros: dentro de .caja-page, «.x &» se
   // compilaría como «.x .caja-page …» y no casaría nunca.
-  .is-gajos > .caja-tecla__principal { min-height: 76px; padding-bottom: 14px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-  .is-gajos > .caja-tecla__principal > .caja-tecla__medidor { display: none; }
-  .is-pocas > .caja-tecla__principal > .caja-tecla__medidor::after { background: var(--admin-warning); }
-  // Con pocas, la cifra también: era ámbar en un gajo y gris en una tecla
-  // entera, y el filete solo no basta (no depender de un trazo de 2 px).
-  .is-pocas > .caja-tecla__principal .caja-piezas { color: var(--admin-warning-text); }
-  // Extendida, la tecla sube a surface-soft y el gris tenue cae a 4:1.
-  .caja-tecla.is-abierta .caja-piezas { color: var(--admin-muted); }
-  .caja-tecla.is-abierta.is-pocas > .caja-tecla__principal .caja-piezas { color: var(--admin-warning-text); }
-  .is-abierta > .caja-tecla__principal { border-radius: calc(var(--caja-radio) - 1px) 0 0 calc(var(--caja-radio) - 1px); }
+  .is-pocas > .caja-tecla__principal > .caja-tecla__medidor::after { background: var(--caja-aviso); }
+  // Con pocas, la cifra también, en su pastilla: el filete solo no basta (no
+  // depender de un trazo de 3 px).
+  .is-pocas > .caja-tecla__principal .caja-piezas { @include pastilla-aviso; }
   .is-en-ticket > .caja-tecla__cuenta { transform: scale(1); opacity: 1; }
 
   @keyframes caja-pulso {
@@ -446,194 +669,55 @@ $telefono: 560px;
     100% { transform: scale(1); }
   }
 
-  // Una tecla «compleja» (varios grupos) avisa que crece al tocarla.
+  // Una tecla con opciones avisa con un chevrón hacia la derecha que abre
+  // sus opciones por pasos, en vez de sumar. Desde que no hay gajos es la
+  // marca de toda tecla con opciones, y con un precio fijo («desde» sólo
+  // sale si varía) es la única a la vista: trazo de 2 px, que a 1.5 px se
+  // deshacía en el antialias, y más sobre el amarillo.
   .caja-tecla.is-compleja > .caja-tecla__principal::after {
     content: '';
     position: absolute;
-    right: 16px;
-    bottom: 18px;
+    right: 18px;
+    bottom: 22px;
     width: 9px;
     height: 9px;
-    border-right: 1.5px solid var(--admin-faint);
-    border-bottom: 1.5px solid var(--admin-faint);
-    transform: rotate(45deg) translate(-2px, -2px);
-    transition: transform var(--admin-t-base) var(--caja-ease);
+    border-right: 2px solid var(--caja-fam-sec);
+    border-bottom: 2px solid var(--caja-fam-sec);
+    transform: rotate(-45deg);
   }
-  .caja-tecla.is-abierta > .caja-tecla__principal::after { transform: rotate(-135deg) translate(-2px, -2px); }
   .caja-tecla.is-compleja .caja-tecla__linea { padding-right: 24px; }
 
-  // ── Gajos: la tecla partida en sus opciones ─────────────────────
-  .caja-gajos {
-    display: grid;
-    grid-template-columns: repeat(var(--gajos, 2), minmax(0, 1fr));
-    border-top: 1px solid var(--admin-border-soft);
+  // ── Opciones por pasos ──────────────────────────────────────────
+  // La hoja es la del POS de Restaurante (.mmodal-opts, _variantes.scss):
+  // aquí sólo se coloca y se le suma la vitrina. Allá vive dentro del modal
+  // de mesa, que ya es fijo; en la caja cuelga del <body>, así que se fija
+  // ella, por encima de hojas, atajos y la barra del ticket.
+  > .caja-opts {
+    position: fixed;
+    z-index: 70;
 
-    &.is-pulso { animation: caja-sacudir 320ms ease-out; }
+    // El anillo de .mmodal-btn es un halo al 34 % que sobre la hoja mide
+    // 2.0:1, y con el teclado la hoja abre con el foco en «Agregar»: aquí el
+    // doble anillo de toda la caja (16:1).
+    .mmodal-btn:focus-visible { box-shadow: 0 0 0 2px var(--admin-surface), 0 0 0 4px var(--admin-accent); }
   }
 
-  @keyframes caja-sacudir {
-    20%, 60% { transform: translateX(-4px); }
-    40%, 80% { transform: translateX(4px); }
-  }
+  // Lo que queda en la vitrina con esa opción, bajo su nombre, en la voz de
+  // los datos (mono) y la tinta de la tesela.
+  .caja-opts__vitrina {
+    @include cifra-columna;
+    display: block;
+    margin-top: 4px;
+    font-size: var(--operational-text-xs);
+    font-weight: 500;
+    color: inherit;
+    opacity: .78;
 
-  .caja-gajo {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 4px;
-    min-width: 0;
-    min-height: 56px;
-    padding: 8px 12px 10px;
-    border: 0;
-    border-left: 1px solid var(--admin-border-soft);
-    background: transparent;
-    color: var(--admin-text);
-    text-align: left;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-    transition: background var(--admin-t-fast) var(--caja-ease);
-
-    &:first-child { border-left: 0; }
-
-    @media (hover: hover) and (pointer: fine) { &:hover { background: color-mix(in srgb, var(--admin-paper) 5%, transparent); } }
-    &:active { background: color-mix(in srgb, var(--admin-paper) 10%, transparent); }
-
-    // Mismo motivo que la tecla: el anillo exterior quedaba recortado a dos
-    // rayas sueltas. Por dentro y redondeado, en un pseudo para no dar radio
-    // al gajo (su fondo de hover llena la celda hasta el filete).
-    &:focus-visible { outline: none; box-shadow: none; }
-    &:focus-visible::after {
-      content: '';
-      position: absolute;
-      inset: 4px;
-      border: 2px solid var(--admin-accent);
-      border-radius: 10px;
-      pointer-events: none;
-    }
-
-    // La predeterminada es la que agrega el nombre: un filete claro arriba.
-    &.is-def::before {
-      content: '';
-      position: absolute;
-      top: -1px;
-      left: 12px;
-      right: 12px;
-      height: 2px;
-      border-radius: 2px;
-      background: var(--admin-text);
-      opacity: .7;
-    }
-
-    &.is-pocas .caja-piezas { color: var(--admin-warning-text); }
-    &.is-agotada .caja-gajo__nombre { color: var(--admin-muted); }
-
-    // Dos renglones como mucho: «Media docena» se lee entera, no «Media do…».
-    &__nombre {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      font-family: var(--admin-font-sans);
-      font-size: var(--operational-text-sm);
-      font-weight: 600;
-      line-height: 1.15;
-      overflow: hidden;
-      overflow-wrap: break-word;
-    }
-
-    &__dato {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 6px;
-      min-height: 15px;
-    }
-
-    &__delta {
-      @include cifra-columna;
-      font-size: 12px;
-      color: var(--admin-muted);
-    }
-
-    .caja-piezas { font-size: 12px; margin-left: auto; }
-  }
-
-  // ── La ficha: la tecla extendida en su sitio ────────────────────
-  .caja-ficha {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 18px;
-    padding: 16px 18px;
-    animation: caja-aparecer 220ms var(--caja-ease) both;
-
-    &__foto {
-      width: 112px;
-      height: 112px;
-      border-radius: var(--admin-radius-sm);
-      object-fit: cover;
-      background: var(--admin-surface-strong);
-    }
-
-    &__cuerpo {
-      grid-column: 2;
-      display: grid;
-      gap: 14px;
-      min-width: 0;
-    }
-
-    &:not(:has(.caja-ficha__foto)) > .caja-ficha__cuerpo { grid-column: 1 / -1; }
-
-    &__grupo { display: grid; gap: 8px; }
-    // muted y no faint: la ficha vive sobre surface-soft, donde faint da 4:1.
-    &__rotulo { @include rotulo(11px); color: var(--admin-muted); }
-    &__opciones { display: flex; flex-wrap: wrap; gap: 8px; }
-
-    &__acciones {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 10px;
-    }
-
-    &__agregar {
-      @include control;
-      min-height: 52px;
-      padding: 0 18px;
-      border: 0;
-      border-radius: var(--admin-radius-sm);
-      background: var(--admin-accent);
-      color: var(--admin-on-accent);
-      cursor: pointer;
-
-      &:disabled { background: var(--admin-surface-strong); color: var(--admin-faint); cursor: not-allowed; }
-    }
-
-    &__cerrar {
-      display: grid;
-      place-items: center;
-      width: 52px;
-      height: 52px;
-      border: 1px solid var(--admin-border);
-      border-radius: var(--admin-radius-sm);
-      background: transparent;
-      color: var(--admin-muted);
-      cursor: pointer;
-    }
-
-    &__vitrina {
-      margin: 0;
-      font-size: var(--operational-text-xs);
-      color: var(--admin-muted);
-    }
-
-    @media (max-width: $telefono) {
-      grid-template-columns: minmax(0, 1fr);
-      &__foto { width: 100%; height: 132px; }
-      &__cuerpo { grid-column: 1; }
-    }
+    // 11 px, el suelo del rótulo en la hoja (como «Como en la carta»).
+    &.is-agotada { @include rotulo(11px); @include pastilla-aviso; display: inline-block; opacity: 1; }
+    // El renglón reservado en las opciones sin pieza propia de un paso que sí
+    // las tiene: los nombres de la fila siguen en la misma línea, al pie.
+    &.is-vacia::before { content: '\00a0'; }
   }
 
   @keyframes caja-aparecer {
@@ -641,8 +725,10 @@ $telefono: 560px;
     to { opacity: 1; transform: none; }
   }
 
-  // Muestras: las opciones de la ficha, los motivos y los turnos. Misma voz
-  // que las pastillas de variantes del POS: invertidas al elegirse.
+  // Muestras: los motivos de anulación y los turnos del corte. Sólidas, en el
+  // neutro. Elegidas, papel con tinta, como las pastillas de variantes del POS.
+  // El borde es del color del relleno: sólo está para que el tamaño no
+  // cambie al elegir.
   .caja-muestra {
     @include control(var(--operational-text-sm));
     display: inline-flex;
@@ -650,33 +736,37 @@ $telefono: 560px;
     gap: 8px;
     min-height: 48px;
     padding: 0 14px;
-    border: 1.5px solid var(--admin-border);
+    border: 1.5px solid var(--caja-control);
     border-radius: 12px;
-    background: transparent;
-    color: var(--admin-text);
+    background: var(--caja-control);
+    color: var(--caja-control-tinta);
     cursor: pointer;
     transition: background var(--admin-t-fast), border-color var(--admin-t-fast), color var(--admin-t-fast), transform 100ms;
 
-    @media (hover: hover) and (pointer: fine) { &:hover { border-color: var(--admin-border-strong); } }
+    @media (hover: hover) and (pointer: fine) { &:hover:not(.is-on) { border-color: var(--caja-control-hover); background: var(--caja-control-hover); } }
     &:active { transform: scale(.98); }
 
-    &__delta { @include cifra-columna; font-size: 12px; font-weight: 500; opacity: .75; }
+    &__delta { @include cifra-columna; font-size: 12px; font-weight: 500; color: var(--caja-fam-sec); }
     .caja-piezas { font-size: 12px; }
 
     &.is-on {
-      border-color: var(--admin-accent);
-      background: var(--admin-accent);
-      color: var(--admin-on-accent);
-      .caja-piezas, .caja-piezas__n { color: inherit; opacity: .7; }
+      border-color: var(--caja-activo);
+      background: var(--caja-activo);
+      color: var(--caja-activo-tinta);
+      // Tinta al 70 % sobre papel: 7.4:1.
+      .caja-muestra__delta, .caja-piezas, .caja-piezas__n { color: inherit; opacity: .7; }
     }
   }
 
-  // Paso −/+ (ficha, líneas del ticket, horneada).
+  // Paso −/+ (líneas del ticket, horneada).
+  // Una cápsula sólida (el control de su contexto) con los botones dentro;
+  // al presionar, el botón sube al hover del control.
   .caja-paso {
     display: inline-flex;
     align-items: center;
-    border: 1px solid var(--admin-border);
     border-radius: 999px;
+    background: var(--caja-control);
+    color: var(--caja-control-tinta);
 
     &__btn {
       display: grid;
@@ -686,13 +776,14 @@ $telefono: 560px;
       border: 0;
       border-radius: 999px;
       background: transparent;
-      color: var(--admin-text);
+      color: inherit;
       cursor: pointer;
       touch-action: manipulation;
 
       svg { stroke-width: 1.75; }
-      &:active { background: var(--admin-surface-strong); }
-      &:disabled { color: var(--admin-faint); cursor: not-allowed; opacity: .5; }
+      @media (hover: hover) and (pointer: fine) { &:hover:not(:disabled) { background: var(--caja-control-hover); } }
+      &:active { background: var(--caja-control-hover); }
+      &:disabled { cursor: not-allowed; opacity: .45; }
     }
 
     &__n,
@@ -714,12 +805,13 @@ $telefono: 560px;
       border-radius: 0;
       background: transparent;
       box-shadow: none;
-      color: var(--admin-text);
-      &::placeholder { color: var(--admin-faint); }
+      color: inherit;
+      &::placeholder { color: var(--admin-muted); }
       &:hover, &:focus { outline: none; border: 0; background: transparent; box-shadow: none; }
     }
 
-    &:focus-within { border-color: var(--admin-border-strong); }
+    // El campo de la horneada no tiene anillo propio: lo lleva la cápsula.
+    &:has(.caja-paso__campo:focus-visible) { box-shadow: 0 0 0 2px var(--admin-bg), 0 0 0 4px var(--admin-accent); }
 
     &--linea {
       .caja-paso__btn { width: 40px; height: 40px; }
@@ -750,27 +842,32 @@ $telefono: 560px;
       border-bottom: 1px solid var(--admin-border-soft);
     }
 
+    // muted: faint sobre la superficie del ticket se queda en 4.48:1.
     &__titulo {
       @include rotulo(11px);
       flex: 1;
       margin: 0;
-      color: var(--admin-faint);
+      color: var(--admin-muted);
     }
 
+    // Vaciar es destructivo (con Deshacer): neutro en reposo y rojo pleno al
+    // tocarlo, la regla de salir de la casa.
     &__vaciar {
       @include control(var(--operational-text-sm));
       display: inline-flex;
       align-items: center;
       gap: 6px;
       min-height: 44px;
-      padding: 0 12px;
+      padding: 0 14px 0 12px;
       border: 0;
       border-radius: 999px;
-      background: transparent;
-      color: var(--admin-muted);
+      background: var(--caja-neutro-suave);
+      color: var(--caja-neutro-tinta);
       cursor: pointer;
+      transition: background var(--admin-t-fast), color var(--admin-t-fast);
 
-      &:hover { color: var(--admin-danger-text); }
+      &:hover,
+      &:active { background: var(--caja-peligro); color: var(--caja-peligro-tinta); }
     }
 
     &__cerrar-hoja {
@@ -780,9 +877,10 @@ $telefono: 560px;
       height: 44px;
       border: 0;
       border-radius: 999px;
-      background: transparent;
-      color: var(--admin-muted);
+      background: var(--caja-neutro-suave);
+      color: var(--caja-neutro-tinta);
       cursor: pointer;
+      &:active { background: var(--caja-neutro); }
     }
 
     &__vacio {
@@ -806,7 +904,7 @@ $telefono: 560px;
       max-width: 28ch;
       font-size: var(--operational-text-sm);
       line-height: 1.45;
-      color: var(--admin-faint);
+      color: var(--admin-muted);
     }
 
     &__pie {
@@ -836,6 +934,8 @@ $telefono: 560px;
   }
 
   .caja-linea {
+    --caja-control: var(--caja-neutro-suave);
+    --caja-control-hover: var(--caja-neutro);
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 76px;
@@ -880,6 +980,20 @@ $telefono: 560px;
       font-weight: 600;
       line-height: 1.25;
       overflow-wrap: anywhere;
+
+      // El punto de su familia: la línea habla el color de la tecla de la
+      // que salió. Es el puro (en 10 px el relleno profundo no se distingue
+      // del gris) y es redundante con el nombre, así que no carga significado.
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 8px;
+        border-radius: 3px;
+        background: var(--caja-fam);
+        vertical-align: .05em;
+      }
     }
 
     &__variante {
@@ -887,10 +1001,11 @@ $telefono: 560px;
       color: var(--admin-muted);
     }
 
+    // muted: faint sobre la superficie del ticket se queda en 4.48:1.
     &__unitario {
       @include cifra-columna;
       font-size: 12px;
-      color: var(--admin-faint);
+      color: var(--admin-muted);
     }
 
     &__importe {
@@ -933,41 +1048,50 @@ $telefono: 560px;
       white-space: nowrap;
     }
 
-    // 44 px: es la red de seguridad del deslizar para quitar; se toca con prisa.
+    // 44 px: es la red de seguridad del deslizar para quitar; se toca con
+    // prisa. En papel: durante seis segundos es lo más importante del ticket.
     &__btn {
       @include control(var(--operational-text-sm));
       min-height: 44px;
       padding: 0 16px;
-      border: 1px solid var(--admin-border-strong);
+      border: 0;
       border-radius: 999px;
-      background: transparent;
-      color: var(--admin-text);
+      background: var(--caja-activo);
+      color: var(--caja-activo-tinta);
       cursor: pointer;
     }
   }
 
+  // El total es una losa: en espera, gris apagado con la cifra en muted
+  // (6.2:1); con la primera pieza se enciende a papel con tinta —lo más claro
+  // de la pantalla, la cifra que se dice en voz alta—. La caja no cambia de
+  // tamaño entre estados: sólo color, así que también vale con movimiento
+  // reducido.
   .caja-total {
     display: grid;
     grid-template-columns: 1fr auto;
     grid-template-rows: auto auto;
     align-items: end;
     column-gap: 12px;
+    padding: 12px 16px 14px;
+    border-radius: var(--admin-radius-sm);
+    background: var(--caja-apagado);
+    color: var(--caja-apagado-tinta);
+    transition: background 200ms var(--caja-ease), color 200ms var(--caja-ease);
 
     &__piezas {
       @include cifra-columna;
       grid-column: 1;
       grid-row: 2;
       font-size: var(--operational-text-sm);
-      color: var(--admin-muted);
+      color: inherit;
     }
 
-    // muted: el pie del ticket está un escalón por encima de la superficie y
-    // ahí faint quedaba en 4.07:1.
     &__rotulo {
       @include rotulo(11px);
       grid-column: 1;
       grid-row: 1;
-      color: var(--admin-muted);
+      color: inherit;
     }
 
     &__cifra {
@@ -976,13 +1100,25 @@ $telefono: 560px;
       grid-row: 1 / span 2;
       font-size: clamp(34px, 3.1vw, 44px);
       line-height: 1;
-      color: var(--admin-text);
+      color: inherit;
       // Expose no trae tnum: reservar el ancho evita que el total baile.
       min-width: 6ch;
       text-align: right;
     }
   }
 
+  // Estado del contenedor escrito entero: dentro de .caja-page, «.x &» no casa.
+  .caja.tiene-venta .caja-total {
+    background: var(--caja-losa);
+    color: var(--caja-losa-rotulo);
+
+    .caja-total__cifra { color: var(--caja-losa-tinta); }
+  }
+
+  // Efectivo ámbar y Tarjeta azul, los colores del corte, con texto blanco. Sin
+  // venta los dos esperan en el gris apagado (no a media opacidad: un relleno
+  // translucido no se lee como botón); con la primera pieza se encienden
+  // junto con la losa. Eso es el acuse de que hay algo que cobrar.
   .caja-cobrar {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -994,23 +1130,30 @@ $telefono: 560px;
       align-items: center;
       justify-content: center;
       min-height: 60px;
+      border: 0;
       border-radius: var(--admin-radius-sm);
+      background: var(--caja-apagado);
+      color: var(--caja-apagado-tinta);
       cursor: pointer;
-      transition: background var(--admin-t-fast), transform 100ms, opacity var(--admin-t-fast);
+      transition: background 200ms var(--caja-ease), color 200ms var(--caja-ease), transform 100ms;
 
       &:active:not(:disabled) { transform: scale(.98); }
-      &:disabled { opacity: .35; cursor: not-allowed; }
+      &:disabled { cursor: not-allowed; }
+      // Doble anillo por fuera: el papel sobre el relleno de color.
+      &:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--admin-bg), 0 0 0 4px var(--admin-accent); }
 
-      &--efectivo {
-        border: 0;
-        background: var(--admin-accent);
-        color: var(--admin-on-accent);
+      &--efectivo:not(:disabled) {
+        background: var(--caja-efectivo);
+        color: var(--caja-cobro-tinta);
+        @media (hover: hover) and (pointer: fine) { &:hover { background: var(--caja-efectivo-hover); } }
+        &:active { background: var(--caja-efectivo-hover); }
       }
 
-      &--tarjeta {
-        border: 1.5px solid var(--admin-border-strong);
-        background: transparent;
-        color: var(--admin-text);
+      &--tarjeta:not(:disabled) {
+        background: var(--caja-tarjeta);
+        color: var(--caja-tarjeta-tinta);
+        @media (hover: hover) and (pointer: fine) { &:hover { background: var(--caja-tarjeta-hover); } }
+        &:active { background: var(--caja-tarjeta-hover); }
       }
     }
   }
@@ -1057,7 +1200,17 @@ $telefono: 560px;
     }
 
     &__cabeza { display: flex; align-items: center; justify-content: space-between; }
-    &__titulo { @include rotulo(11px); margin: 0; padding-left: 4px; color: var(--admin-faint); }
+    // El método, en una etiqueta del color del botón que abrió el cobro: se
+    // tocó el ámbar y el cobro dice ámbar. Texto blanco, como el botón.
+    &__titulo {
+      @include rotulo(11px);
+      margin: 0;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--caja-efectivo);
+      color: var(--caja-cobro-tinta);
+    }
+    &[data-metodo="tarjeta"] .caja-pago__titulo { background: var(--caja-tarjeta); color: var(--caja-tarjeta-tinta); }
 
     &__cerrar {
       display: grid;
@@ -1066,13 +1219,15 @@ $telefono: 560px;
       height: 44px;
       border: 0;
       border-radius: 999px;
-      background: transparent;
-      color: var(--admin-muted);
+      background: var(--caja-neutro-suave);
+      color: var(--caja-neutro-tinta);
       cursor: pointer;
+      &:active { background: var(--caja-neutro); }
       &:disabled { opacity: .4; }
     }
 
-    &__rotulo { @include rotulo(11px); color: var(--admin-faint); }
+    // muted: faint sobre la superficie del ticket se queda en 4.48:1.
+    &__rotulo { @include rotulo(11px); color: var(--admin-muted); }
 
     &__total,
     &__recibido,
@@ -1100,17 +1255,26 @@ $telefono: 560px;
     &__monto {
       @include cifra-total;
       font-size: 30px;
-      &.is-vacio { font-family: var(--admin-font-sans); font-size: var(--operational-text-base); font-weight: 500; color: var(--admin-faint); }
+      &.is-vacio { font-family: var(--admin-font-sans); font-size: var(--operational-text-base); font-weight: 500; color: var(--admin-muted); }
     }
 
+    // El cambio, con la misma losa que el total: apagado mientras no hay
+    // billete, «Faltan» con su rótulo en ámbar, y en papel cuando ya está
+    // listo para darse: la cifra que se lee en voz alta.
     &__cambio {
       padding: 14px 16px;
       border-radius: var(--admin-radius-sm);
-      background: var(--admin-surface-soft);
+      background: var(--caja-apagado);
+      transition: background 200ms var(--caja-ease), color 200ms var(--caja-ease);
 
-      &.is-listo { background: var(--admin-surface-strong); }
-      // Sobre surface-soft/strong el rótulo faint caía a 3.4–4:1.
       .caja-pago__rotulo { color: var(--admin-muted); }
+
+      &.is-falta .caja-pago__rotulo { color: var(--admin-warning-text); }  // 9.2:1
+      &.is-listo {
+        background: var(--caja-losa);
+        color: var(--caja-losa-tinta);
+        .caja-pago__rotulo { color: var(--caja-losa-rotulo); }
+      }
     }
 
     &__cifra-cambio {
@@ -1131,14 +1295,13 @@ $telefono: 560px;
       @include control(var(--operational-text-sm));
       align-self: flex-start;
       min-height: 40px;
-      padding: 0 4px;
+      padding: 0 16px;
       border: 0;
-      background: transparent;
-      color: var(--admin-muted);
-      text-decoration: underline;
-      text-underline-offset: 4px;
+      border-radius: 999px;
+      background: var(--caja-neutro-suave);
+      color: var(--caja-neutro-tinta);
       cursor: pointer;
-      &:hover { color: var(--admin-text); }
+      &:hover, &:active { background: var(--caja-neutro); }
       @media (pointer: coarse) { min-height: 44px; }
     }
 
@@ -1165,12 +1328,24 @@ $telefono: 560px;
       min-height: 62px;
       border: 0;
       border-radius: var(--admin-radius-sm);
-      background: var(--admin-accent);
-      color: var(--admin-on-accent);
+      background: var(--caja-efectivo);
+      color: var(--caja-cobro-tinta);
       cursor: pointer;
+      transition: background 200ms var(--caja-ease), color 200ms var(--caja-ease);
 
-      &:disabled { background: var(--admin-surface-strong); color: var(--admin-faint); cursor: not-allowed; }
+      @media (hover: hover) and (pointer: fine) { &:hover:not(:disabled) { background: var(--caja-efectivo-hover); } }
+      &:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--admin-bg), 0 0 0 4px var(--admin-accent); }
+      &:disabled { background: var(--caja-apagado); color: var(--caja-apagado-tinta); cursor: not-allowed; }
+      // Mandando el cobro sigue en el color del método (con su giro): pasar
+      // a gris parecía que el cobro se había cancelado.
+      &:disabled:has(.caja-giro) { background: var(--caja-efectivo); color: var(--caja-cobro-tinta); cursor: progress; }
       .caja-kbd { color: inherit; }
+    }
+
+    &[data-metodo="tarjeta"] .caja-pago__confirmar:not(:disabled),
+    &[data-metodo="tarjeta"] .caja-pago__confirmar:disabled:has(.caja-giro) { background: var(--caja-tarjeta); color: var(--caja-tarjeta-tinta); }
+    @media (hover: hover) and (pointer: fine) {
+      &[data-metodo="tarjeta"] .caja-pago__confirmar:hover:not(:disabled) { background: var(--caja-tarjeta-hover); }
     }
   }
 
@@ -1185,21 +1360,23 @@ $telefono: 560px;
     gap: 8px;
   }
 
+  // Billetes: neutro sólido; el elegido, en el ámbar del efectivo.
   .caja-billete {
     @include cifra-columna;
     min-height: 52px;
-    border: 1.5px solid var(--admin-border);
+    border: 0;
     border-radius: 12px;
-    background: transparent;
-    color: var(--admin-text);
+    background: var(--caja-neutro);
+    color: var(--caja-neutro-tinta);
     font-size: var(--operational-text-section);
     font-weight: 600;
     cursor: pointer;
     touch-action: manipulation;
 
     &:first-child { font-family: var(--admin-font-sans); }
+    @media (hover: hover) and (pointer: fine) { &:hover:not(.is-on) { background: var(--caja-neutro-hover); } }
     &:active { transform: scale(.97); }
-    &.is-on { border-color: var(--admin-accent); background: var(--admin-accent); color: var(--admin-on-accent); }
+    &.is-on { background: var(--caja-efectivo); color: var(--caja-cobro-tinta); }
   }
 
   .caja-teclado {
@@ -1246,8 +1423,10 @@ $telefono: 560px;
       height: 56px;
       margin-bottom: 6px;
       border-radius: 999px;
-      background: var(--admin-accent);
-      color: var(--admin-on-accent);
+      // El acuse de la venta: el verde «ok» del POS con papel (4.7:1). Es el
+      // único verde del ticket; el de la familia vive en la vitrina.
+      background: var(--caja-ok);
+      color: var(--caja-ok-tinta);
       svg { width: 26px; height: 26px; stroke-width: 2.25; }
     }
 
@@ -1263,7 +1442,7 @@ $telefono: 560px;
       color: var(--admin-text);
     }
 
-    &__rotulo { @include rotulo(11px); color: var(--admin-faint); }
+    &__rotulo { @include rotulo(11px); color: var(--admin-muted); }
 
     &__cifra {
       @include cifra-total;
@@ -1285,14 +1464,16 @@ $telefono: 560px;
       justify-content: center;
       gap: 8px;
       min-height: 52px;
-      border: 1.5px solid var(--admin-border-strong);
+      border: 0;
       border-radius: var(--admin-radius-sm);
-      background: transparent;
-      color: var(--admin-text);
+      background: var(--caja-neutro);
+      color: var(--caja-neutro-tinta);
       cursor: pointer;
 
+      @media (hover: hover) and (pointer: fine) { &:hover { background: var(--caja-neutro-hover); } }
       &.is-enviando { opacity: .6; }
-      &--nueva { border-color: var(--admin-accent); background: var(--admin-accent); color: var(--admin-on-accent); }
+      &--nueva,
+      &--nueva:hover { background: var(--caja-activo); color: var(--caja-activo-tinta); }
       .caja-kbd { color: inherit; }
     }
   }
@@ -1323,7 +1504,7 @@ $telefono: 560px;
       @include rotulo(10px);
       max-width: 150px;
       padding: 0 8px 0 10px;
-      color: var(--admin-faint);
+      color: var(--admin-muted);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1420,10 +1601,10 @@ $telefono: 560px;
       height: 44px;
       border: 0;
       border-radius: 999px;
-      background: transparent;
-      color: var(--admin-muted);
+      background: var(--caja-neutro-suave);
+      color: var(--caja-neutro-tinta);
       cursor: pointer;
-      &:hover { background: var(--admin-surface-soft); color: var(--admin-text); }
+      &:hover, &:active { background: var(--caja-neutro); }
     }
 
     &__cuerpo {
@@ -1443,7 +1624,8 @@ $telefono: 560px;
       &[hidden] { display: none; }
     }
 
-    &__ayuda { margin: 0 0 16px; font-size: var(--operational-text-sm); line-height: 1.5; color: var(--admin-faint); }
+    // muted: faint sobre la superficie de la hoja se queda en 4.48:1.
+    &__ayuda { margin: 0 0 16px; font-size: var(--operational-text-sm); line-height: 1.5; color: var(--admin-muted); }
     &__resumen { @include cifra-columna; font-size: var(--operational-text-sm); color: var(--admin-muted); }
     &__cargando, &__error { display: flex; align-items: center; gap: 10px; color: var(--admin-muted); }
     &__error { color: var(--admin-danger-text); }
@@ -1457,11 +1639,18 @@ $telefono: 560px;
       padding: 0 22px;
       border: 0;
       border-radius: var(--admin-radius-sm);
-      background: var(--admin-accent);
-      color: var(--admin-on-accent);
+      background: var(--caja-activo);
+      color: var(--caja-activo-tinta);
       cursor: pointer;
 
-      &:disabled { background: var(--admin-surface-strong); color: var(--admin-faint); cursor: not-allowed; }
+      &:disabled { background: var(--caja-apagado); color: var(--caja-apagado-tinta); cursor: not-allowed; }
+    }
+
+    // La hoja de Horneada registra en el verde de su botón de la barra.
+    &[data-caja-hoja="horneada"] .caja-hoja__primario:not(:disabled),
+    &[data-caja-hoja="horneada"] .caja-hoja__primario:disabled:has(.caja-giro) {
+      background: var(--caja-horno);
+      color: var(--caja-horno-tinta);
     }
 
     @media (max-width: $telefono) {
@@ -1478,13 +1667,15 @@ $telefono: 560px;
   .caja-vacio {
     margin: 0;
     padding: 28px 8px;
-    color: var(--admin-faint);
+    color: var(--admin-muted);
     text-align: center;
     list-style: none;
   }
 
   // Horneada.
   .caja-horno {
+    --caja-control: var(--caja-neutro-suave);
+    --caja-control-hover: var(--caja-neutro);
     display: grid;
     gap: 2px;
     margin: 0;
@@ -1509,7 +1700,8 @@ $telefono: 560px;
         height: 7px;
         margin-left: 8px;
         border-radius: 999px;
-        background: var(--admin-text);
+        // Lo que va a entrar del horno, en el verde de la horneada.
+        background: var(--caja-horno);
         vertical-align: middle;
       }
       &.is-pocas .caja-horno__saldo { color: var(--admin-warning-text); }
@@ -1518,7 +1710,7 @@ $telefono: 560px;
 
     &__info { grid-area: info; display: grid; gap: 2px; min-width: 0; }
     &__nombre { font-weight: 600; font-size: var(--operational-text-section); }
-    &__saldo { @include cifra-columna; font-size: 12px; color: var(--admin-faint); }
+    &__saldo { @include cifra-columna; font-size: 12px; color: var(--admin-muted); }
     &__rapidos { grid-area: rapidos; display: flex; gap: 6px; }
     .caja-paso { grid-area: paso; }
 
@@ -1527,13 +1719,14 @@ $telefono: 560px;
       min-width: 48px;
       min-height: 40px;
       padding: 0 8px;
-      border: 1px solid var(--admin-border);
+      border: 0;
       border-radius: 10px;
-      background: transparent;
-      color: var(--admin-muted);
+      background: var(--caja-neutro-suave);
+      color: var(--caja-neutro-tinta);
       font-size: var(--operational-text-sm);
       cursor: pointer;
-      &:active { background: var(--admin-surface-strong); color: var(--admin-text); }
+      @media (hover: hover) and (pointer: fine) { &:hover { background: var(--caja-neutro); } }
+      &:active { background: var(--caja-neutro); }
       @media (pointer: coarse) { min-height: 44px; }
     }
   }
@@ -1565,6 +1758,20 @@ $telefono: 560px;
     &__hora { grid-area: hora; @include cifra-columna; font-size: var(--operational-text-section); }
     &__folio { grid-area: folio; font-weight: 600; }
     &__meta { grid-area: meta; font-size: var(--operational-text-sm); color: var(--admin-muted); }
+
+    // El método del cobro, con el punto de su color (el mismo de los botones
+    // y del corte). Redundante con la palabra «Efectivo»/«Tarjeta».
+    &__meta::before {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 7px;
+      border-radius: 999px;
+      background: var(--caja-efectivo);
+      vertical-align: .05em;
+    }
+    &[data-metodo="tarjeta"] .caja-tk__meta::before { background: var(--caja-tarjeta); }
     &__total { grid-area: total; @include cifra-columna; font-weight: 600; text-align: right; }
     &__estado { grid-area: estado; @include rotulo(10px); color: var(--admin-danger-text); text-align: right; }
 
@@ -1602,14 +1809,19 @@ $telefono: 560px;
       gap: 8px;
       min-height: 44px;
       padding: 0 16px;
-      border: 1px solid var(--admin-border);
+      border: 0;
       border-radius: 999px;
-      background: transparent;
-      color: var(--admin-text);
+      background: var(--caja-neutro);
+      color: var(--caja-neutro-tinta);
       cursor: pointer;
 
-      &--peligro { border-color: var(--admin-danger-border); color: var(--admin-danger-text); }
-      &--peligro-solido { border-color: var(--admin-danger); background: var(--admin-danger); color: var(--admin-on-danger); }
+      @media (hover: hover) and (pointer: fine) { &:hover:not(:disabled) { background: var(--caja-neutro-hover); } }
+      // «Anular» abre el formulario: neutro y rojo pleno al tocarlo, como
+      // salir. El rojo fijo es sólo para el paso que de verdad anula.
+      &--peligro:hover:not(:disabled),
+      &--peligro:active { background: var(--caja-peligro); color: var(--caja-peligro-tinta); }
+      &--peligro-solido,
+      &--peligro-solido:hover:not(:disabled) { background: var(--caja-peligro); color: var(--caja-peligro-tinta); }
       &:disabled { opacity: .45; cursor: not-allowed; }
     }
   }
@@ -1671,9 +1883,25 @@ $telefono: 560px;
     &__fecha { margin: 0 0 18px; font-size: var(--operational-text-sm); color: var(--admin-muted); &::first-letter { text-transform: uppercase; } }
     &__vivo { color: var(--admin-text); }
 
-    &__ventas { display: grid; gap: 4px; margin-bottom: 22px; }
-    &__rotulo { @include rotulo(11px); color: var(--admin-faint); }
+    &__ventas { display: grid; gap: 4px; margin-bottom: 14px; }
+    &__rotulo { @include rotulo(11px); color: var(--admin-muted); }
     &__cifra { @include cifra-total; font-size: clamp(44px, 9vw, 60px); line-height: 1; }
+
+    // Reparto efectivo / tarjeta: la serie del corte en sus puros (gráfica
+    // sin texto encima; las cifras están abajo, en palabras). aria-hidden.
+    &__reparto {
+      display: flex;
+      gap: 3px;
+      height: 10px;
+      margin: 0 0 22px;
+    }
+    &__parte {
+      flex: 1 1 0;
+      min-width: 6px;
+      border-radius: 999px;
+      &--efectivo { background: var(--caja-efectivo); }
+      &--tarjeta { background: var(--caja-tarjeta); }
+    }
 
     &__datos {
       display: grid;
@@ -1692,11 +1920,24 @@ $telefono: 560px;
       padding: 14px 16px;
       background: var(--admin-surface);
 
-      dt { @include rotulo(10px); color: var(--admin-faint); }
+      dt { @include rotulo(10px); color: var(--admin-muted); }
       dd { @include cifra-columna; margin: 0; font-size: var(--operational-text-subtitle); font-weight: 600; }
+
+      // Efectivo y Tarjeta llevan el punto de su serie: leyenda del reparto.
+      &--efectivo dt::before,
+      &--tarjeta dt::before {
+        content: '';
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 6px;
+        border-radius: 999px;
+        background: var(--caja-efectivo);
+      }
+      &--tarjeta dt::before { background: var(--caja-tarjeta); }
     }
 
-    &__subtitulo { @include rotulo(11px); margin: 0 0 10px; color: var(--admin-faint); }
+    &__subtitulo { @include rotulo(11px); margin: 0 0 10px; color: var(--admin-muted); }
 
     &__top {
       display: grid;
@@ -1715,7 +1956,7 @@ $telefono: 560px;
         border-bottom: 1px solid var(--admin-border-soft);
         counter-increment: top;
 
-        &::before { content: counter(top); @include cifra-columna; color: var(--admin-faint); font-size: 12px; }
+        &::before { content: counter(top); @include cifra-columna; color: var(--admin-muted); font-size: 12px; }
       }
     }
 
@@ -1746,7 +1987,7 @@ $telefono: 560px;
     margin: 0 auto;
     padding: 24px;
 
-    &__rotulo { @include rotulo(11px); margin: 0; color: var(--admin-faint); }
+    &__rotulo { @include rotulo(11px); margin: 0; color: var(--admin-muted); }
     &__titulo { margin: 0; font-family: var(--admin-font-titular); font-size: clamp(30px, 4vw, 44px); font-weight: 600; letter-spacing: -.01em; line-height: 1.1; }
     &__ayuda { margin: 0 0 12px; color: var(--admin-muted); line-height: 1.5; }
     &__btn {
@@ -1754,7 +1995,10 @@ $telefono: 560px;
       display: inline-flex; align-items: center; gap: 10px;
       min-height: 60px; padding: 0 26px;
       border: 0; border-radius: var(--admin-radius-sm);
-      background: var(--admin-accent); color: var(--admin-on-accent); cursor: pointer;
+      // El verde de la horneada, como su botón en la barra.
+      background: var(--caja-horno); color: var(--caja-horno-tinta); cursor: pointer;
+      @media (hover: hover) and (pointer: fine) { &:hover { background: var(--caja-horno-hover); } }
+      &:active { background: var(--caja-horno-hover); }
     }
   }
 
@@ -1799,8 +2043,9 @@ $telefono: 560px;
       padding: 0 18px 0 22px;
       border: 0;
       border-radius: 18px;
-      background: var(--admin-accent);
-      color: var(--admin-on-accent);
+      // La barra ES el total en teléfono: la misma losa de papel.
+      background: var(--caja-losa);
+      color: var(--caja-losa-tinta);
       box-shadow: var(--admin-shadow-lg);
       cursor: pointer;
       animation: caja-subir 220ms var(--caja-ease) both;
@@ -1838,13 +2083,11 @@ $telefono: 560px;
     .caja-vitrina__barra { flex-wrap: wrap; }
     .caja-buscar { flex: 1 1 100%; }
     .caja-tecla__principal { min-height: 104px; padding: 14px 14px 16px; }
-    .caja-tecla.is-abierta { grid-column: 1 / -1; }
   }
 
   // ── Movimiento reducido ─────────────────────────────────────────
-  // Reducido no es inmóvil: lo que se desplazaba ahora se funde, y el acuse
-  // que era un salto (los gajos que piden elegir) pasa a un destello de
-  // fondo. El destello del importe es color, no movimiento: se queda.
+  // Reducido no es inmóvil: lo que se desplazaba ahora se funde. El destello
+  // del importe es color, no movimiento: se queda.
   @media (prefers-reduced-motion: reduce) {
     .caja-tecla__cuenta,
     .caja-linea,
@@ -1852,11 +2095,11 @@ $telefono: 560px;
     .caja-tecla__medidor::after { transition: none; }
 
     .caja-tecla__principal:active { transform: none; }
-    .caja-tecla__cuenta.is-pulso { animation: none; }
-    .caja-gajos.is-pulso { animation: caja-resaltar 420ms ease-out; }
+    // El disco no salta: parpadea y vuelve fundiéndose. Es la señal de la
+    // pieza sumada en teléfono, donde el ticket no está a la vista.
+    .caja-tecla__cuenta.is-pulso { animation: caja-fundido 200ms ease-out; }
 
     .caja-linea.is-nueva,
-    .caja-ficha,
     .caja-pago,
     .caja-vendido,
     .caja-deshacer,
@@ -1878,10 +2121,6 @@ $telefono: 560px;
   }
 
   @keyframes caja-fundido { from { opacity: 0; } }
-  @keyframes caja-resaltar {
-    0%, 100% { background: transparent; }
-    35% { background: color-mix(in srgb, var(--admin-paper) 12%, transparent); }
-  }
 
   // [hidden] gana a cualquier display de componente: va al final del bloque,
   // con la misma especificidad que las piezas, para que el orden decida.

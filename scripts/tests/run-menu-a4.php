@@ -237,4 +237,4 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a)use($extensionM11
     $_SESSION['id']=$superId;
 
     if(is_callable($extensionM11))$extensionM11($db,$root,$a);
-},'A4',true);
+},'A4');

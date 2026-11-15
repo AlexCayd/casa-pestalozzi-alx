@@ -93,10 +93,10 @@ foreach (['controllers/AreaController.php', 'controllers/AdminAreaController.php
 }
 
 // 5 · La semilla usa colores de la paleta, distintos entre sí. Con el esquema
-// multinegocio, las estaciones del Restaurante (unidad 2) las siembra
-// menu-restaurante.sql junto con el menú original.
-$menu = $leer('database/menu-restaurante.sql');
-$assert(preg_match('/INSERT INTO areas_produccion\s*\([^)]*\)\s*VALUES(.*?);/s', $menu, $semilla) === 1, 'menu-restaurante.sql siembra las áreas.');
+// multinegocio, las estaciones del Restaurante (unidad 2) las siembra el
+// bloque del menú original, al final de deploy.sql.
+$menu = $leer('database/deploy.sql');
+$assert(preg_match('/INSERT INTO areas_produccion\s*\([^)]*\)\s*VALUES(.*?);/s', $menu, $semilla) === 1, 'deploy.sql siembra las áreas con el menú.');
 preg_match_all("/\(\s*'\d+'\s*,\s*'2'\s*,[^)]*'(#[0-9a-fA-F]{6})'/", $semilla[1], $hexes);
 $claves = array_map([AreasProduccion::class, 'clave'], $hexes[1]);
 $assert(count($claves) === 4 && !in_array(null, $claves, true), 'Las cuatro áreas sembradas tienen un color de la paleta.');

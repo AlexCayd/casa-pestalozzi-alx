@@ -228,8 +228,7 @@ function initLightbox() {
   var lb = $("#lightbox"), lbImg = $("#lbImg"), visor = $("#lbVisor");
   var lbN = $("#lbN"), lbT = $("#lbT"), lbCur = $("#lbCur"), lbTotal = $("#lbTotal");
   if (!lb || !lbImg || !visor) return;
-  var bAcercar = $("#lbAcercar"), bAlejar = $("#lbAlejar"), bNivel = $("#lbNivel");
-  var nivelTxt = $("#lbNivelTxt"), anuncio = $("#lbAnuncio");
+  var anuncio = $("#lbAnuncio");
   var list = [], idx = 0;
   var abierto = false, abriendo = false;
   // Cada petición de foto lleva su número: si mientras carga se pide otra
@@ -239,13 +238,26 @@ function initLightbox() {
 
   // ═══ Acercamiento ═══════════════════════════════════════════
   //
+  // Sin botones: la foto misma es el control. Con ratón, un clic acerca justo
+  // donde se apunta y, ampliada, la foto sigue al puntero como una lupa (el
+  // borde del visor es el borde de la foto); otro clic la devuelve. La rueda
+  // gradúa. Con el dedo, pellizco, arrastre y doble toque. Con teclado, + − 0.
+  //
   // La foto se escala y se desplaza DENTRO del visor, que la recorta:
   // translate(x, y) scale(s) con origen en la esquina, así un punto p de la
   // foto cae en x + s·p. Sólo transform: va al compositor y no toca el layout.
   // Sin will-change a propósito: con la capa fijada, Chrome no vuelve a
   // rasterizar al nuevo tamaño y la foto ampliada se ve borrosa.
-  var ZOOM_MAX = 4, ZOOM_DOBLE = 2.5, PASO = 1.5;
+  //
+  // La lupa y el acercamiento por punto usan la misma cuenta: con el puntero
+  // en p del visor, x = p·(1 − s). Así el punto de la foto bajo el puntero es
+  // el mismo antes y después de acercar, de graduar con la rueda o de mover el
+  // ratón, y nada salta al pasar de un gesto a otro.
+  var ZOOM_MAX = 4, ZOOM_DOBLE = 2.5, PASO = 1.5, T_ANIMAR = 340;
   var z = { s: 1, x: 0, y: 0 };
+  // Mientras dura un salto animado (clic, tecla), la lupa sigue al puntero sin
+  // cambiar a la transición corta: si no, el acercamiento se cortaba a medias.
+  var finSalto = 0;
 
   // Con decimales: clientWidth redondea al entero, y en un visor de 366.6 px el
   // límite dejaba asomar medio píxel de fondo por el borde de la foto.
@@ -262,10 +274,12 @@ function initLightbox() {
     z.y = Math.max(m.h - m.h * z.s, Math.min(0, z.y));
   }
 
-  // modo: "animar" (saltos: botones, teclas, doble toque), "suave" (rueda,
-  // pasos cortos y seguidos) o nada (arrastre y pellizco, que siguen al dedo).
+  // modo: "animar" (saltos: clic, teclas, doble toque), "suave" (rueda y
+  // lupa: pasos cortos y seguidos), "seguir" (la lupa durante un salto: lo
+  // reorienta sin alargarlo) o nada (arrastre y pellizco, que siguen al dedo).
   function pintarZoom(modo) {
-    visor.classList.toggle("is-animando", modo === "animar");
+    if (modo === "animar") finSalto = performance.now() + T_ANIMAR;
+    visor.classList.toggle("is-animando", modo === "animar" || modo === "seguir");
     visor.classList.toggle("is-suave", modo === "suave");
     var ampliada = z.s > 1.001;
     lbImg.style.transform = ampliada
@@ -273,11 +287,6 @@ function initLightbox() {
       : "";
     visor.classList.toggle("is-ampliada", ampliada);
     lb.classList.toggle("is-ampliada", ampliada);
-    var pct = Math.round(z.s * 100);
-    if (nivelTxt) nivelTxt.textContent = pct + " %";
-    if (bAlejar) bAlejar.setAttribute("aria-disabled", ampliada ? "false" : "true");
-    if (bNivel) bNivel.setAttribute("aria-disabled", ampliada ? "false" : "true");
-    if (bAcercar) bAcercar.setAttribute("aria-disabled", z.s >= ZOOM_MAX - 0.001 ? "true" : "false");
   }
 
   // Acerca o aleja manteniendo quieto el punto (px, py) del visor: lo que
@@ -499,13 +508,9 @@ function initLightbox() {
   $("#lbPrev").addEventListener("click", function(e) { e.stopPropagation(); nav(-1); });
   $("#lbNext").addEventListener("click", function(e) { e.stopPropagation(); nav(1); });
 
-  function deshabilitado(b) { return b && b.getAttribute("aria-disabled") === "true"; }
-  if (bAcercar) bAcercar.addEventListener("click", function(e) { e.stopPropagation(); if (!deshabilitado(bAcercar)) acercar(PASO); });
-  if (bAlejar) bAlejar.addEventListener("click", function(e) { e.stopPropagation(); if (!deshabilitado(bAlejar)) acercar(1 / PASO); });
-  if (bNivel) bNivel.addEventListener("click", function(e) { e.stopPropagation(); if (!deshabilitado(bNivel)) { restablecer("animar"); anunciarNivel(); } });
-
   // Un clic en el fondo cierra. Tras un arrastre o un pellizco el navegador
-  // dispara un clic al soltar, y ése no es «pulsar el fondo»: se descarta.
+  // dispara un clic al soltar, y ése no es «pulsar el fondo» ni «acercar»:
+  // se descarta antes de que llegue a nadie (fase de captura).
   var sinClic = false;
   lb.addEventListener("click", function(e) {
     if (!sinClic) return;
@@ -514,20 +519,39 @@ function initLightbox() {
     e.preventDefault();
   }, true);
   lb.addEventListener("click", function(e) {
-    if (!e.target.closest(".lightbox__img, button, .lightbox__cap, .lightbox__zoom")) close();
+    if (e.target.closest(".lightbox__img, button")) return;
+    // Ampliada, un clic fuera de la foto la devuelve a su tamaño y no cierra:
+    // la lupa invita a llevar el puntero más allá del borde para ver la
+    // esquina, y un clic ahí cerraba el visor entero sin aviso. El segundo
+    // clic, ya sin ampliar, sí cierra.
+    if (z.s > 1.001) { restablecer("animar"); anunciarNivel(); return; }
+    if (!e.target.closest(".lightbox__cap")) close();
   });
 
-  // Doble clic: acerca al punto señalado, o vuelve al tamaño si ya estaba
-  // ampliada. Sólo ratón: el doble toque lo resuelve el gesto (abajo), y
-  // algunos navegadores táctiles también disparan dblclick.
+  // Un clic en la foto acerca justo donde se apunta; ampliada, la devuelve a
+  // su tamaño. Es el gesto que la foto anuncia con su cursor (lupa con + y
+  // con −). Sólo ratón: con el dedo un toque suelto no hace nada —el
+  // acercamiento táctil es el doble toque o el pellizco (abajo)—, y esperar a
+  // ver si llega un segundo toque retrasaría el primero.
   var ultimoTipo = "mouse";
-  visor.addEventListener("dblclick", function(e) {
-    if (ultimoTipo !== "mouse") return;
-    e.preventDefault();
+  visor.addEventListener("click", function(e) {
+    if (!abierto || ultimoTipo !== "mouse") return;
     var p = puntoEnVisor(e.clientX, e.clientY);
     if (z.s > 1.001) restablecer("animar");
     else zoomEn(ZOOM_DOBLE, p.x, p.y, "animar");
     anunciarNivel();
+  });
+
+  // La lupa: ampliada, la foto sigue al ratón sin tener que arrastrarla. El
+  // puntero en la esquina del visor enseña la esquina de la foto; fuera del
+  // visor se queda en el borde más cercano (puntoEnVisor acota).
+  lb.addEventListener("pointermove", function(e) {
+    if (!abierto || e.pointerType !== "mouse" || z.s <= 1.001) return;
+    var p = puntoEnVisor(e.clientX, e.clientY);
+    z.x = p.x * (1 - z.s);
+    z.y = p.y * (1 - z.s);
+    acotar();
+    pintarZoom(performance.now() < finSalto ? "seguir" : "suave");
   });
 
   // La rueda gradúa el acercamiento alrededor del puntero; el pellizco del
@@ -553,10 +577,14 @@ function initLightbox() {
   }, { passive: false });
 
   // ── Gestos de puntero ──
-  // Un dedo (o el ratón): con la foto ampliada, la recorre; sin ampliar, un
-  // barrido horizontal pasa de foto (sólo táctil y lápiz: con ratón para eso
-  // están las flechas). Dos dedos: pellizco alrededor de su punto medio, que
-  // además arrastra. Doble toque: como el doble clic.
+  // Un dedo: con la foto ampliada, la recorre; sin ampliar, un barrido
+  // horizontal pasa de foto (con ratón para eso están las flechas). Dos
+  // dedos: pellizco alrededor de su punto medio, que además arrastra. Doble
+  // toque: acerca o devuelve, como el clic con ratón.
+  //
+  // El ratón no arrastra: la lupa ya sigue al puntero, y arrastrar movería la
+  // foto al revés de como la mueve la lupa. Un arrastre con ratón sólo sirve
+  // para que el clic que llega al soltar no cuente como clic.
   //
   // La captura del puntero se pide sólo cuando el gesto ya es un arrastre:
   // capturado, el clic de un toque simple iría al visor entero y no a la
@@ -623,10 +651,11 @@ function initLightbox() {
     if (!gesto.movido) {
       if (Math.hypot(dx, dy) < 6) return;
       gesto.movido = true;
+      if (p.tipo === "mouse") return;
       try { lb.setPointerCapture(e.pointerId); } catch (err) { /* ya soltado */ }
       if (z.s > 1.001) visor.classList.add("is-moviendo");
     }
-    if (z.s > 1.001) {
+    if (z.s > 1.001 && p.tipo !== "mouse") {
       z.x = gesto.zx + dx;
       z.y = gesto.zy + dy;
       acotar();

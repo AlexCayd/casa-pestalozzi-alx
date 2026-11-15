@@ -262,6 +262,54 @@
     align-self: end;
   }
 
+  // Color de la familia en la caja (formulario de categoría de Panadería).
+  // La muestra es el relleno con que la caja pinta chip y teclas: los mismos
+  // de $familias en app-caja.scss (azul y verde mezclados con tinta para que
+  // el texto blanco se lea), no el token puro, para que lo que se elige aquí
+  // sea lo que se ve allá.
+  &__muestra {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    border-radius: 6px;
+    background: var(--admin-gris-5);
+
+    &[data-color="rojo"] { background: var(--admin-c-rojo); }
+    &[data-color="azul"] { background: color-mix(in srgb, var(--admin-c-azul) 78%, var(--admin-ink)); }
+    &[data-color="ambar"] { background: var(--admin-c-ambar); }
+    &[data-color="verde"] { background: color-mix(in srgb, var(--admin-c-verde) 75%, var(--admin-ink)); }
+
+    // Automático: los cuatro en el orden en que se reparten, porque eso es
+    // lo que hace (el que le toque por su lugar en la carta).
+    &--auto {
+      background: conic-gradient(
+        var(--admin-c-rojo) 0 25%,
+        color-mix(in srgb, var(--admin-c-azul) 78%, var(--admin-ink)) 0 50%,
+        var(--admin-c-ambar) 0 75%,
+        color-mix(in srgb, var(--admin-c-verde) 75%, var(--admin-ink)) 0
+      );
+    }
+  }
+
+  // Las cinco pills del color, en rejilla y del mismo ancho. Con el flex de
+  // .admin-pills (1 1 auto) la pill más larga marcaba el reparto y, cuando no
+  // cabían las cinco, la última bajaba sola y se estiraba a toda la fila.
+  // En teléfono, «Automático» arriba a lo ancho y los cuatro colores en dos
+  // por dos: se leen como lo que son, una opción y su alternativa de cuatro.
+  &__colores .admin-pills__group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  // El ancho lo pone la pista: con el min-width de 150 px de .admin-pill, en
+  // un teléfono de 360 px las dos columnas de abajo se salían de la tarjeta.
+  &__colores .admin-pill { min-width: 0; }
+
+  @media (max-width: 640px) {
+    &__colores .admin-pills__group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    &__colores .admin-pill:first-child { grid-column: 1 / -1; }
+  }
+
   &__panel-head {
     display: flex;
     align-items: flex-start;

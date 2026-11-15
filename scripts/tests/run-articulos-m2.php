@@ -11,8 +11,8 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     $original=[];foreach(['productos','ofertas_producto','ticket_items','movimientos_inventario','almacen_articulos','producto_publicaciones','receta_casa_versiones'] as $t)$original[$t]=$hash($t);
     $legacyTables=['producto_estandares','producto_publicaciones','oferta_personalizaciones','producto_cambios_locales','recetas_casa','receta_casa_versiones','receta_casa_componentes','receta_casa_composiciones','receta_origen_casa','presentacion_estandares'];
     $legacyBefore=[];foreach($legacyTables as $t)$legacyBefore[$t]=$hash($t);
-    Multinegocio\SqlArchivo::ejecutar($db,$root.'/database/actualizaciones/m2-articulos.sql');Multinegocio\SqlArchivo::ejecutar($db,$root.'/database/actualizaciones/m2-articulos.sql');
-    foreach($original as $t=>$h)$a($hash($t)===$h,'Migración repetida conserva '.$t);
+    // M2 vive en ddl.sql, sin migración aparte que reaplicar.
+    $a(!is_dir($root.'/database/actualizaciones'),'M2 sin migración aparte: el esquema está en ddl.sql');
     $motor=new Almacenes($db,C::actorId(),C::nivelAuth());
     $nuevo=static function(string $nombre,string $unidad,string $costo,string $ctx='restaurante')use($motor,$a){$r=$motor->crearArticulo('global',['nombre'=>$nombre,'unidad'=>$unidad,'costo'=>$costo]);$a(!empty($r['ok']),'Alta artículo '.$nombre);$id=(int)$r['articulo_id'];$r=A::configurar($ctx,$id,['comprable'=>1,'componente'=>1,'elaborable'=>1,'almacenable'=>1,'costo_conocido'=>1,'activo'=>1],0);$a(!empty($r['ok']),'Capacidades combinables');return $id;};
     $masa=$nuevo('Masa madre M2','g','0.0500');$rol=$nuevo('Rol de canela M2','pza','12.0000');$vino=$nuevo('Vino abierto M2','ml','0.1000');$botella=$nuevo('Botella sellada M2','pza','75.0000');$crema=$nuevo('Crema de servicio M2','g','0.2000');
@@ -112,4 +112,4 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     $db->execute_query('DELETE FROM usuario_unidad_permisos WHERE usuario_id=?',[$editor['id']]);$no(fn()=>A::ficha('restaurante',$masa),'Revocación efectiva sin nuevo login');$_SESSION['id']=$super;
     $a((int)$db->query('SELECT COUNT(*) FROM productos WHERE id<1000')->fetch_row()[0]===112,'112 productos preservados');
     foreach($legacyTables as $t)$a($hash($t)===$legacyBefore[$t],"M2 no modifica el histórico de {$t}.");
-},'M2',true);
+},'M2');

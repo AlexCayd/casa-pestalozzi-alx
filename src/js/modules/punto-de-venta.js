@@ -3106,16 +3106,18 @@ function initMapa() {
     columnas: '3',
     verSugerencias: true,
     verTicket: true,
-    // Orden de las 4 columnas del modal por su clave.
-    orden: ['menu', 'cart', 'resumen', 'sugerencias'],
+    // Orden de las columnas del modal por su clave. Sugerencias está
+    // desactivada (nov 2026, ver «Panel 4» en el modal de mesa): para
+    // volver, se agrega aquí y en POS_PANELES.
+    orden: ['menu', 'cart', 'resumen' /* , 'sugerencias' */],
     categoriaInicial: 0
   };
 
   var POS_PANELES = {
     menu:        { label: 'Menú' },
     cart:        { label: 'Pedido' },
-    resumen:     { label: 'Estado del ticket' },
-    sugerencias: { label: 'Sugerencias' }
+    resumen:     { label: 'Estado del ticket' }
+    // sugerencias: { label: 'Sugerencias' }
   };
 
   function posPrefsKey() {
@@ -3261,7 +3263,8 @@ function initMapa() {
 
     h += '<div class="mmodal-prefs__group"><h4>Paneles</h4>';
     h += interruptor('Estado del ticket', 'verTicket');
-    h += interruptor('Sugerencias', 'verSugerencias');
+    // Sugerencias desactivada: sin columna no hay nada que mostrar u ocultar.
+    // h += interruptor('Sugerencias', 'verSugerencias');
     h += '<div class="mmodal-prefs__orden">';
     for (var i = 0; i < p.orden.length; i++) {
       var clave = p.orden[i];
@@ -3664,14 +3667,15 @@ function initMapa() {
       h += '<button class="mmodal-tab" data-tab="resumen">Ticket';
       h += ' <span class="mmodal-tab-badge" id="mmodal-resumen-badge" style="display:none">0</span>';
       h += '</button>';
-      h += '<button class="mmodal-tab" data-tab="sugerencias">Sugerencias</button>';
+      // Sugerencias desactivada (ver «Panel 4» abajo).
+      // h += '<button class="mmodal-tab" data-tab="sugerencias">Sugerencias</button>';
       h += '</div>';
 
       // Los ajustes viven en el engranaje del header (#pos-prefs-overlay), no
       // aquí: este nodo se reescribe entero en cada apertura de mesa.
       var prefs = getPosPrefs();
 
-      // ── Panels wrapper (4 cols en desktop) ────────────────
+      // ── Panels wrapper (3 cols en desktop) ────────────────
       h += '<div class="mmodal-panels" data-layout="' + prefs.layout + '">';
 
       // ── Panel 1: Menú ──────────────────────────────────────
@@ -3753,15 +3757,21 @@ function initMapa() {
       h += '</div>'; // fin panel-actions
       h += '</div>'; // fin panel-resumen
 
-      // ── Panel 4: Sugerencias ─────────────────────────────────
-      h += '<div id="mmodal-panel-sugerencias" class="mmodal-tab-panel">';
-      h += '<div class="mmodal-panel-label">Sugerencias</div>';
-      h += '<div class="mmodal-panel-scroll" id="mmodal-sug-list">';
-      // Estado ocioso: no se pide nada hasta que el mesero lo pida (ver
-      // prepararSugerencias). El botón lo enlaza bindSugMore.
-      h += sugAccionHtml('Recomienda algo a esta mesa', 'sparkles', 'Buscar sugerencias');
-      h += '</div>'; // fin panel-scroll
-      h += '</div>'; // fin panel-sugerencias
+      // ── Panel 4: Sugerencias (desactivado) ───────────────────
+      // Comentado a pedido del usuario (nov 2026): la columna no aparece y
+      // su ancho se reparte entre Menú, Pedido y Ticket (_punto-de-venta.scss,
+      // «3 columnas en tablet/desktop»). El flujo de n8n queda intacto; para
+      // volver, se descomenta esto, la pestaña de móvil, su ajuste, su entrada
+      // en POS_PANELES / POS_PREFS_DEFAULT.orden, prepararSugerencias() al
+      // abrir la mesa y la cuarta columna del CSS.
+      // h += '<div id="mmodal-panel-sugerencias" class="mmodal-tab-panel">';
+      // h += '<div class="mmodal-panel-label">Sugerencias</div>';
+      // h += '<div class="mmodal-panel-scroll" id="mmodal-sug-list">';
+      // // Estado ocioso: no se pide nada hasta que el mesero lo pida (ver
+      // // prepararSugerencias). El botón lo enlaza bindSugMore.
+      // h += sugAccionHtml('Recomienda algo a esta mesa', 'sparkles', 'Buscar sugerencias');
+      // h += '</div>'; // fin panel-scroll
+      // h += '</div>'; // fin panel-sugerencias
 
       h += '</div>'; // fin mmodal-panels
 
@@ -5447,7 +5457,7 @@ function initMapa() {
       })(ticket.id);
     }
 
-    // En desktop las 4 columnas son visibles desde el inicio
+    // En desktop las 3 columnas son visibles desde el inicio
     if (window.innerWidth >= 768) {
       renderResumen(ticket.id);
     } else {
@@ -5475,7 +5485,8 @@ function initMapa() {
 
     // Sugerencias: NO se piden al abrir. Abrir la mesa deja exactamente una
     // petición en vuelo (/api/ticket-items), que es lo que el mesero espera ver.
-    prepararSugerencias(ticket);
+    // Desactivada con su columna (ver «Panel 4»).
+    // prepararSugerencias(ticket);
   }
 
   // ── Bind de acciones del modal ────────────────────────────

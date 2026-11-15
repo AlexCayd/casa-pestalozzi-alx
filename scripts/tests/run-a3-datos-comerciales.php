@@ -76,61 +76,24 @@ function a3BuscarDish(array $grupos, string $nombre): ?array
 }
 
 m12Pruebas(static function (mysqli $db, string $root, callable $afirmar): void {
-    $migracion=$root.'/database/actualizaciones/a3-datos-comerciales-local.sql';
     $superadminId=(int)$_SESSION['id'];
     $sufijo=bin2hex(random_bytes(5));
     $rest=a3Destino($db,'restaurante');$pan=a3Destino($db,'panaderia');
-    $candidato=(int)$db->query('SELECT id FROM ofertas_producto WHERE unidad_id=2 ORDER BY id LIMIT 1')->fetch_row()[0];
-    $presentacionesAntes=$db->query('SELECT * FROM presentacion_versiones ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $recetaAntes=$db->query('SELECT * FROM receta_componentes WHERE unidad_id=2 ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $tiposVistaAntes=$db->query("SELECT COLUMN_NAME,DATA_TYPE,COLUMN_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,NUMERIC_PRECISION,NUMERIC_SCALE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='productos_oferta' ORDER BY ORDINAL_POSITION")->fetch_all(MYSQLI_ASSOC);
-    $productosAntes=array_map('intval',array_column($db->query('SELECT id FROM productos ORDER BY id')->fetch_all(MYSQLI_ASSOC),'id'));
-    $ofertasAntes=$db->query('SELECT id,producto_id,unidad_id FROM ofertas_producto ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $referenciasAntes=$db->query('SELECT id,ticket_id,unidad_id,oferta_id,producto_id,nombre,precio FROM ticket_items ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $tablasM2=['recetas','oferta_presentaciones','presentacion_versiones','presentacion_componentes','receta_origen_casa'];
-    $m2Antes=[];foreach($tablasM2 as $tabla)$m2Antes[$tabla]=$db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC);
-
-    // Una fila histórica enlaza el snapshot del ticket con sus claves compuestas.
-    $ticketPreCorte=a3CrearTicketHistorico($db,$candidato);
-    $referenciasAntes=$db->query('SELECT id,ticket_id,unidad_id,oferta_id,producto_id,nombre,precio FROM ticket_items ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $productosAntes=array_map('intval',array_column($db->query('SELECT id FROM productos ORDER BY id')->fetch_all(MYSQLI_ASSOC),'id'));
-    $ofertasAntes=$db->query('SELECT id,producto_id,unidad_id FROM ofertas_producto ORDER BY id')->fetch_all(MYSQLI_ASSOC);
     $legacyTables=['producto_estandares','producto_publicaciones','oferta_personalizaciones','producto_cambios_locales','recetas_casa','receta_casa_versiones','receta_casa_componentes','receta_origen_casa','presentacion_estandares'];
     $legacyAntes=[];foreach($legacyTables as $tabla)$legacyAntes[$tabla]=$db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC);
 
-    // El corte estricto detecta una divergencia deliberada y conserva la vista vieja.
-    $ofertaDiscrepante=(int)$db->query('SELECT oferta_id FROM oferta_datos_comerciales ORDER BY oferta_id LIMIT 1')->fetch_row()[0];
-    $valorLocal='A3 valor local preservado '.$sufijo;
-    $db->execute_query('UPDATE oferta_datos_comerciales SET nombre=? WHERE oferta_id=?',[$valorLocal,$ofertaDiscrepante]);
-    $falloEstricto=false;
-    try { Multinegocio\SqlArchivo::ejecutar($db,$migracion); }
-    catch(Throwable $e) { $falloEstricto=str_contains($e->getMessage(),'diferencias locales'); }
-    $afirmar($falloEstricto,'La migración estricta rechaza discrepancias sin decisión de reconciliación.');
-    $afirmar(!(bool)$db->query("SELECT 1 FROM esquema_versiones WHERE version='a3-datos-comerciales-local-v1'")->fetch_row(),'La vista no se activa cuando falla la guardia de diferencias.');
-    $vieja=$db->execute_query('SELECT nombre FROM productos_oferta WHERE oferta_id=?',[$ofertaDiscrepante])->fetch_row()[0];
-    $afirmar($vieja!==$valorLocal,'La vista anterior sigue sirviendo su proyección legacy tras el aborto.');
-
-    // Decisión explícita: conserva la fila local revisada y cambia la vista.
-    $db->query('SET @cp_a3_preservar_locales=1');
-    Multinegocio\SqlArchivo::ejecutar($db,$migracion);
-    $afirmar(Services\Menu\DatosComercialesOferta::a3Activa(),'El marcador A3 se inserta después del cambio de vista.');
+    // A1/A3 viven en ddl.sql: una instalación nueva ya lee los datos propios de
+    // cada oferta. No hay migración que aplicar ni proyección M1.2 que comparar.
+    $afirmar(!is_dir($root.'/database/actualizaciones'),'A1/A3 sin migración aparte: el esquema está en ddl.sql.');
+    $afirmar(Services\Menu\DatosComercialesOferta::a3Activa(),'La instalación nueva trae el marcador A3.');
     $afirmar(!method_exists(Services\Menu\DatosComercialesOferta::class,'sincronizarOfertaLegacy'),'A3 no expone el sincronizador de compatibilidad A2.');
-    $vista=$db->execute_query('SELECT nombre FROM productos_oferta WHERE oferta_id=?',[$ofertaDiscrepante])->fetch_row()[0];
-    $afirmar($vista===$valorLocal,'La vista A3 lee el dato local preservado exactamente.');
-    $afirmar($db->query('SELECT COUNT(*) FROM ofertas_producto o LEFT JOIN oferta_datos_comerciales d ON d.oferta_id=o.id WHERE d.oferta_id IS NULL')->fetch_row()[0]==0,'Cada oferta cuenta con datos comerciales después de la migración.');
+    $afirmar($db->query('SELECT COUNT(*) FROM ofertas_producto o LEFT JOIN oferta_datos_comerciales d ON d.oferta_id=o.id WHERE d.oferta_id IS NULL')->fetch_row()[0]==0,'Cada oferta de deploy.sql y development.sql cuenta con datos comerciales.');
     $afirmar($db->query('SELECT COUNT(*) FROM oferta_datos_comerciales d LEFT JOIN ofertas_producto o ON o.id=d.oferta_id WHERE o.id IS NULL')->fetch_row()[0]==0,'No hay filas locales huérfanas.');
-    $productosDespues=array_map('intval',array_column($db->query('SELECT id FROM productos ORDER BY id')->fetch_all(MYSQLI_ASSOC),'id'));
-    $ofertasDespues=$db->query('SELECT id,producto_id,unidad_id FROM ofertas_producto ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $ticketsDespues=$db->query('SELECT id,ticket_id,unidad_id,oferta_id,producto_id,nombre,precio FROM ticket_items ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $afirmar($productosDespues===$productosAntes&&$ofertasDespues===$ofertasAntes,'La migración conserva IDs y relaciones técnicas de productos y ofertas.');
-    $idsTicketDespues=array_map(static fn(array $r):int=>(int)$r['id'],$ticketsDespues);
-    $afirmar($ticketsDespues===$referenciasAntes&&in_array((int)$ticketPreCorte['id'],$idsTicketDespues,true),'La migración conserva las referencias y snapshots históricos del ticket.');
-    $afirmar($db->query('SELECT * FROM presentacion_versiones ORDER BY id')->fetch_all(MYSQLI_ASSOC)===$presentacionesAntes,'Las versiones de presentaciones conservan sus filas al cambiar productos_oferta.');
-    $afirmar($db->query('SELECT * FROM receta_componentes WHERE unidad_id=2 ORDER BY id')->fetch_all(MYSQLI_ASSOC)===$recetaAntes,'Los componentes de recetas conservan sus filas al cambiar productos_oferta.');
-    foreach($tablasM2 as $tabla)$afirmar($db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC)===$m2Antes[$tabla],"La migración no cambia registros de {$tabla}.");
-    $tiposVistaDespues=$db->query("SELECT COLUMN_NAME,DATA_TYPE,COLUMN_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,NUMERIC_PRECISION,NUMERIC_SCALE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='productos_oferta' ORDER BY ORDINAL_POSITION")->fetch_all(MYSQLI_ASSOC);
-    $afirmar($tiposVistaDespues===$tiposVistaAntes&&array_column($tiposVistaDespues,'COLUMN_NAME')===['id','oferta_id','created_at','updated_at','nombre','descripcion','img'],'La vista conserva nombres, orden y tipos de columnas del contrato previo: '.json_encode([$tiposVistaAntes,$tiposVistaDespues]));
-    $casos=['migración estricta bloquea diferencias','activación preserva datos locales, IDs, tickets y compatibilidad M2'];
+    $tiposVista=$db->query("SELECT COLUMN_NAME,DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='productos_oferta' ORDER BY ORDINAL_POSITION")->fetch_all(MYSQLI_ASSOC);
+    $afirmar(array_column($tiposVista,'COLUMN_NAME')===['id','oferta_id','created_at','updated_at','nombre','descripcion','img']&&array_slice(array_column($tiposVista,'DATA_TYPE'),4)===['longtext','longtext','longtext'],'La vista conserva nombres, orden y tipos LONGTEXT del contrato de lectura: '.json_encode($tiposVista));
+    $vistaLocal=$db->query('SELECT img FROM productos_oferta WHERE oferta_id=1207')->fetch_row()[0];
+    $afirmar($vistaLocal==='build/images/panaderia-vitrina.webp'&&$vistaLocal!==$db->query('SELECT img FROM productos WHERE id=1207')->fetch_row()[0],'Los fixtures conservan la foto local de la Focaccia de Panadería.');
+    $casos=['instalación nueva con datos comerciales por oferta y contrato de vista'];
 
     $standalone=a3Crear('panaderia','A3 Panadería '.$sufijo,'Producto nuevo Panadería',null,$pan);
     $afirmar($standalone['producto_id']>0&&$standalone['oferta_id']>0,'Crear un producto local desde Panadería inicializa su oferta.');
@@ -195,21 +158,15 @@ m12Pruebas(static function (mysqli $db, string $root, callable $afirmar): void {
     $casos[]='creación, independencia por negocio, permisos, rollback y lectores administrativo/público/PDF/POS';
 
     $afirmar(!class_exists(Services\Menu\ProductosCasa::class)&&!class_exists(Services\Menu\CatalogoComercial::class),'Los servicios de publicación comercial ya no forman parte del runtime.');
-    foreach($legacyTables as $tabla)$afirmar($db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC)===$legacyAntes[$tabla],"El corte A3 conserva las filas históricas de {$tabla}.");
+    foreach($legacyTables as $tabla)$afirmar($db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC)===$legacyAntes[$tabla],"Las ediciones A3 no tocan las filas históricas de {$tabla}.");
     $casos[]='A3 activa la fuente local y mantiene los registros comerciales históricos sin escritores operativos';
 
-    // Reejecutar A1 y A3 debe ser no destructivo incluso después de ediciones locales.
-    $comercialesAntes=a3Comerciales($db,[$ofertaRest,$ofertaPan]);
-    $datosM2Antes=[];foreach($tablasM2 as $tabla)$datosM2Antes[$tabla]=$db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC);
-    Multinegocio\SqlArchivo::ejecutar($db,$root.'/database/actualizaciones/a1-datos-comerciales-oferta.sql');
-    Multinegocio\SqlArchivo::ejecutar($db,$migracion);
-    $afirmar(a3Comerciales($db,[$ofertaRest,$ofertaPan])===$comercialesAntes,'Repetir A1 y A3 no sobrescribe ediciones locales posteriores al corte.');
-    foreach($tablasM2 as $tabla)$afirmar($db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC)===$datosM2Antes[$tabla],"La activación repetida conserva {$tabla}.");
+    // La vista sólo proyecta la fila local, también después de las ediciones.
     foreach(['nombre','descripcion','img'] as $campo){
         $columnasPermitidas=['nombre'=>'nombre','descripcion'=>'descripcion','img'=>'img'];$col=$columnasPermitidas[$campo];
         $diff=$db->query("SELECT COUNT(*) FROM productos_oferta v JOIN oferta_datos_comerciales d ON d.oferta_id=v.oferta_id WHERE NOT (CAST(v.{$col} AS BINARY) <=> CAST(d.{$col} AS BINARY))")->fetch_row()[0];
-        $afirmar((int)$diff===0,"La vista A3 coincide con oferta_datos_comerciales para {$campo} después del reintento.");
+        $afirmar((int)$diff===0,"La vista A3 coincide con oferta_datos_comerciales para {$campo} después de las ediciones.");
     }
-    $afirmar($db->query('SELECT COUNT(*) FROM oferta_datos_comerciales d LEFT JOIN ofertas_producto o ON o.id=d.oferta_id WHERE o.id IS NULL')->fetch_row()[0]==0,'Las filas locales conservan integridad referencial tras repetir las migraciones.');
+    $afirmar($db->query('SELECT COUNT(*) FROM oferta_datos_comerciales d LEFT JOIN ofertas_producto o ON o.id=d.oferta_id WHERE o.id IS NULL')->fetch_row()[0]==0,'Las filas locales conservan integridad referencial después de las ediciones.');
     echo 'A3 casos: '.implode('; ',$casos)."\n";
 },'A3');

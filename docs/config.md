@@ -26,7 +26,7 @@ protege los secretos fuera del repositorio.
 | `N8N_RESERVATIONS_WEBHOOK_SECRET` | Autentica los webhooks PHP → n8n. |
 | `JWT_N8N_ENTRADA_SECRET` | Llave HS256 (≥ 32 bytes aleatorios) con la que n8n firma el JWT de toda llamada a `/api/integraciones/*`. Obligatoria: sin ella esas rutas responden 500. Distinta de cualquier otro secreto. |
 | `RESERVATION_PUBLIC_BASE_URL` | Base pública HTTPS que se incluye en enlaces de reservación. |
-| `N8N_WEBHOOK_SUGERENCIAS_URL`, `N8N_WEBHOOK_AREAS_MEJORA_URL`, `N8N_SECRET` | Webhooks y autenticación que conservan sugerencias, analíticas/áreas y feedback. |
+| `N8N_WEBHOOK_SUGERENCIAS_URL`, `N8N_WEBHOOK_AREAS_MEJORA_URL`, `N8N_SECRET` | Webhooks y autenticación que conservan sugerencias, analíticas/áreas y feedback. La columna de Sugerencias del modal de mesa del POS está comentada (nov 2026); `/api/sugerencias` sigue en pie. |
 | `SITIO_DIRECCION`, `SITIO_DIRECCION_CORTA`, `SITIO_CORREO`, `SITIO_MAPS_URL`, `SITIO_INSTAGRAM`, `SITIO_WHATSAPP_EVENTOS` | Datos públicos del sitio y contacto para eventos. Son los del **restaurante**. |
 | `PANADERIA_DIRECCION`, `PANADERIA_DIRECCION_CORTA`, `PANADERIA_TELEFONO`, `PANADERIA_MAPS_URL`, `PANADERIA_WHATSAPP` | Datos de la **panadería** (`/panaderia`, `Services\Panaderia\PanaderiaConfig`). Respaldo: Calle San Borja 1026, 55 1229 9648, una búsqueda de Google Maps por nombre y dirección, y el WhatsApp igual al teléfono. Cuando haya enlace corto de su ficha de Maps, va en `PANADERIA_MAPS_URL`. |
 | `RESERVAS_TELEFONO_VISIBLE`, `RESERVAS_TELEFONO_TEL` | Teléfono público del restaurante, tal como se lee y para `tel:`. |
@@ -194,7 +194,11 @@ Los parámetros funcionales se guardan en la base de datos, no en `.env`:
   imprimen al final de la carta, entre la última sección y la despedida;
   ninguno va entre la portada y la primera sección, y no hay lugar que
   elegir. Van en dos columnas, como los platillos, en el orden de la lista
-  (izquierda, derecha); si sobra uno, va solo y centrado a lo ancho. El contenido se guarda como marcado ligero, nunca HTML: `## ` al
+  (izquierda, derecha); si sobra uno, va solo y centrado con la misma medida.
+  Cada aviso se imprime como una placa en el verde de la banda de portada,
+  con su doble filete de oro claro y el texto en crema: la carta se invierte
+  ahí para que el aviso no se pierda entre los platillos; las dos placas de un
+  par miden lo mismo de alto. El contenido se guarda como marcado ligero, nunca HTML: `## ` al
   inicio de un renglón es subtítulo, `**texto**` va en negritas y un renglón en
   blanco abre párrafo; todo lo demás se escapa
   (`Services\Configuration\AvisosCarta::html()`, la única traducción, que usan

@@ -11,5 +11,5 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     $a((int)$db->query('SELECT COUNT(*) FROM receta_casa_versiones WHERE publicada=1')->fetch_row()[0]===4,'Cuatro recetas estándar de fixtures publicadas');
     $a((int)$db->query('SELECT COUNT(*) FROM receta_origen_casa')->fetch_row()[0]===8,'Dos ofertas siguen cada receta estándar de fixture');
     $a($db->query('SELECT img FROM productos_oferta WHERE oferta_id=1207')->fetch_row()[0]!==$db->query('SELECT img FROM productos_oferta WHERE oferta_id=1404')->fetch_row()[0],'Focaccia permite imágenes propias sin duplicar identidad');
-    $a((int)$db->query('SELECT COUNT(*) FROM movimientos_inventario')->fetch_row()[0]===51,'Movimientos físicos preservados');
+    $a((int)$db->query('SELECT COUNT(*) FROM movimientos_inventario')->fetch_row()[0]===80,'Movimientos físicos preservados');
 });

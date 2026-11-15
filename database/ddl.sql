@@ -7,7 +7,8 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS instalacion_desarrollo;
 DROP TABLE IF EXISTS usuario_unidad_permisos;
-DROP TABLE IF EXISTS ticket_anulaciones, vitrina_piezas_variante, vitrina_piezas, transferencia_comandos, importaciones_menu, esquema_versiones, logs_sugerencias, cata_inscripciones, catering_solicitudes, producto_componentes, menu, reportes_sistema, configuracion_avisos, configuracion_reservaciones, configuracion_paleta, configuracion_pos, configuracion_anuncio, buzon_notificaciones, reservacion_recordatorios, horario_impacto_reservaciones, horario_impactos, excepciones_operacion, horarios_operacion, impresion_alertas, impresoras, feedback, feedback_tokens, reservacion_reubicaciones, reservacion_mesas, verificaciones_contacto, catas, ticket_pagos, pos_operaciones, ticket_mesas, ticket_items, operaciones_financieras, gastos_fijos, historial_precios, ingrediente_proveedores, proveedores, movimientos_inventario, transferencia_historial, transferencia_lineas, transferencias, oferta_consumos, variante_ajustes, producto_variantes, receta_componentes, recetas, subreceta_ingredientes, subrecetas, almacen_articulos, almacenes, operaciones_inventario, oferta_producto, ofertas_producto, productos, categorias, cartas, areas_produccion, mesas, tickets, reservaciones, usuario_unidad_facultades, usuario_unidades, rol_permisos, facultades, usuarios, roles, unidades, ingredientes;
+DROP TABLE IF EXISTS usuario_modulo_visitas;
+DROP TABLE IF EXISTS ticket_anulaciones, oferta_datos_comerciales, vitrina_piezas_variante, vitrina_piezas, transferencia_comandos, importaciones_menu, esquema_versiones, logs_sugerencias, cata_inscripciones, catering_solicitudes, producto_componentes, menu, reportes_sistema, configuracion_avisos, configuracion_reservaciones, configuracion_paleta, configuracion_pos, configuracion_anuncio, buzon_notificaciones, reservacion_recordatorios, horario_impacto_reservaciones, horario_impactos, excepciones_operacion, horarios_operacion, impresion_alertas, impresoras, feedback, feedback_tokens, reservacion_reubicaciones, reservacion_mesas, verificaciones_contacto, catas, ticket_pagos, pos_operaciones, ticket_mesas, ticket_items, operaciones_financieras, gastos_fijos, historial_precios, ingrediente_proveedores, proveedores, movimientos_inventario, transferencia_historial, transferencia_lineas, transferencias, oferta_consumos, variante_ajustes, producto_variantes, receta_componentes, recetas, subreceta_ingredientes, subrecetas, almacen_articulos, almacenes, operaciones_inventario, oferta_producto, ofertas_producto, productos, categorias, cartas, areas_produccion, mesas, tickets, reservaciones, usuario_unidad_facultades, usuario_unidades, rol_permisos, facultades, usuarios, roles, unidades, ingredientes;
 SET FOREIGN_KEY_CHECKS = 1;
 
 CREATE TABLE unidades (
@@ -63,6 +64,18 @@ CREATE TABLE usuario_unidad_permisos (
  FOREIGN KEY(usuario_id,unidad_id) REFERENCES usuario_unidades(usuario_id,unidad_id) ON DELETE CASCADE,
  CHECK((modulo IN ('pdv','area','reservations_map','vitrina','anular') AND nivel='operar')
     OR (modulo NOT IN ('pdv','area','reservations_map','vitrina','anular','roles') AND nivel IN ('ver','editar')))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Última visita de cada persona a cada módulo del inicio, por ámbito
+-- (Services\Security\VisitasModulos). Sólo ordena las teselas que el perfil
+-- ya autoriza: lo más reciente primero. No concede nada ni es bitácora: una
+-- fila por persona, ámbito y módulo, que se sobrescribe. Sin FK a la
+-- membresía porque el superadministrador entra a todos los ámbitos sin ella.
+CREATE TABLE usuario_modulo_visitas (
+ usuario_id INT NOT NULL, unidad_id TINYINT UNSIGNED NOT NULL, modulo VARCHAR(40) NOT NULL,
+ visitado_en DATETIME(3) NOT NULL,
+ PRIMARY KEY(usuario_id,unidad_id,modulo),
+ FOREIGN KEY(usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE,
+ FOREIGN KEY(unidad_id) REFERENCES unidades(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 DELIMITER //
 CREATE TRIGGER trg_membresia_rol_insert BEFORE INSERT ON usuario_unidades FOR EACH ROW
@@ -137,6 +150,10 @@ CREATE TABLE cartas (
 CREATE TABLE categorias (
  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, unidad_id TINYINT UNSIGNED NOT NULL, carta VARCHAR(20) NOT NULL, nombre VARCHAR(60) NOT NULL,
  img VARCHAR(200) NULL, activo TINYINT(1) NOT NULL DEFAULT 1, orden INT NOT NULL DEFAULT 0, unidad_tipo ENUM('global','negocio') NOT NULL DEFAULT 'negocio',
+ -- Color de la familia en la caja de Panadería: el nombre de un token del
+ -- panel (--admin-c-*), nunca un hex. NULL = automático, por su orden en la
+ -- carta. Lista en Model\CategoriasMenu::COLORES y $familias de app-caja.scss.
+ color ENUM('rojo','azul','ambar','verde') NULL DEFAULT NULL,
  UNIQUE KEY uq_categoria_id_unidad(id,unidad_id),
  CHECK(unidad_tipo='negocio'), FOREIGN KEY(unidad_id,unidad_tipo) REFERENCES unidades(id,tipo) ON DELETE RESTRICT, FOREIGN KEY(unidad_id,carta) REFERENCES cartas(unidad_id,slug) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -673,18 +690,34 @@ CREATE TABLE IF NOT EXISTS producto_cambios_locales (
  FOREIGN KEY(oferta_id) REFERENCES ofertas_producto(id) ON DELETE RESTRICT,
  FOREIGN KEY(usuario_id) REFERENCES usuarios(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- A1/A3: nombre, descripción e imagen son decisión de cada oferta. La fila se
+-- crea junto con la oferta (DatosComercialesOferta::crearDesdeIdentidad); los
+-- datos versionados la materializan al final de deploy.sql y development.sql.
+-- Una oferta sin fila no aparece en productos_oferta: ningún lector cae a la
+-- identidad técnica ni a las publicaciones M1.2, que quedan como histórico.
+CREATE TABLE oferta_datos_comerciales (
+ oferta_id INT UNSIGNED NOT NULL,
+ nombre VARCHAR(120) NOT NULL,
+ descripcion TEXT NULL,
+ img VARCHAR(255) NULL,
+ PRIMARY KEY (oferta_id),
+ CONSTRAINT fk_oferta_datos_comerciales_oferta
+  FOREIGN KEY (oferta_id) REFERENCES ofertas_producto(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Mismos nombres, orden y tipos LONGTEXT que la proyección M1.2 a la que
+-- sustituyó; JSON_EXTRACT/UNQUOTE conserva ese tipo y CASE preserva NULL.
 CREATE OR REPLACE VIEW productos_oferta AS
  SELECT p.id,o.id AS oferta_id,p.created_at,p.updated_at,
- CASE WHEN pn.oferta_id IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(pp.datos,'$.reglas.nombre'))='true' THEN JSON_UNQUOTE(pn.valor) ELSE p.nombre END AS nombre,
- CASE WHEN pd.oferta_id IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(pp.datos,'$.reglas.descripcion'))='true' THEN JSON_UNQUOTE(pd.valor) ELSE p.descripcion END AS descripcion,
- CASE WHEN pi.oferta_id IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(pp.datos,'$.reglas.img'))='true' THEN CASE WHEN JSON_TYPE(pi.valor)='NULL' THEN NULL ELSE JSON_UNQUOTE(pi.valor) END ELSE p.img END AS img
- FROM ofertas_producto o JOIN productos p ON p.id=o.producto_id
- LEFT JOIN producto_estandares pe ON pe.producto_id=p.id
- LEFT JOIN producto_publicaciones pp ON pp.id=pe.publicacion_id
- LEFT JOIN oferta_personalizaciones pn ON pn.oferta_id=o.id AND pn.campo='nombre'
- LEFT JOIN oferta_personalizaciones pd ON pd.oferta_id=o.id AND pd.campo='descripcion'
- LEFT JOIN oferta_personalizaciones pi ON pi.oferta_id=o.id AND pi.campo='img';
+  JSON_UNQUOTE(JSON_EXTRACT(JSON_OBJECT('valor',d.nombre),'$.valor')) AS nombre,
+  CASE WHEN d.descripcion IS NULL THEN NULL ELSE JSON_UNQUOTE(JSON_EXTRACT(JSON_OBJECT('valor',d.descripcion),'$.valor')) END AS descripcion,
+  CASE WHEN d.img IS NULL THEN NULL ELSE JSON_UNQUOTE(JSON_EXTRACT(JSON_OBJECT('valor',d.img),'$.valor')) END AS img
+ FROM ofertas_producto o
+ JOIN productos p ON p.id=o.producto_id
+ JOIN oferta_datos_comerciales d ON d.oferta_id=o.id;
 INSERT IGNORE INTO esquema_versiones(version) VALUES ('m12-estandares-v1');
+-- DatosComercialesOferta::exigirA3() falla cerrado sin este marcador.
+INSERT IGNORE INTO esquema_versiones(version) VALUES ('a1-datos-comerciales-oferta-v1');
+INSERT IGNORE INTO esquema_versiones(version) VALUES ('a3-datos-comerciales-local-v1');
 INSERT IGNORE INTO esquema_versiones(version) VALUES ('caja-panaderia-v1');
 
 -- Publicaciones inmutables, también frente a escrituras fuera de los servicios.

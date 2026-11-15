@@ -42,4 +42,28 @@ $p['ambitos']['restaurante']['permisos']=['pdv'=>'operar'];
 $rest=InicioAdministrativo::preparar($p,'restaurante','nip');
 $a($rest['seccionesInicio'][0]['tarjetas']===[],'NIP exclusivamente operativo no obtiene tarjetas administrativas');
 $a(\Services\Security\Contextos::inicio('restaurante')==='/admin','Selector de contexto apunta al Home Restaurante');
+// El inicio ordena por frecuencia sin cambiar qué se ve: el piso primero y la
+// configuración al final; lo que no es un módulo (negocios, cartas PDF) detrás.
+$p=['activo'=>true,'ambitos'=>['restaurante'=>['permisos'=>$todos,'facultades'=>['usuarios.gestionar']]]];
+$todas=InicioAdministrativo::preparar($p,'restaurante','contrasena')['seccionesInicio'][0]['tarjetas'];
+$ordenadas=array_column(InicioAdministrativo::porFrecuencia($todas),'modulo');
+$a(count($ordenadas)===15 && $ordenadas[0]==='pdv' && end($ordenadas)==='printers','Frecuencia: Punto de venta primero e Impresoras al final, sin perder tarjetas');
+$a(array_search('menu',$ordenadas,true)<array_search('configuration',$ordenadas,true),'Frecuencia: el Menú antes que la Configuración');
+$a(array_map(static fn($t)=>$t['modulo']??$t['titulo'],InicioAdministrativo::porFrecuencia([['titulo'=>'Negocio'],['modulo'=>'users'],['modulo'=>'inventario'],['titulo'=>'Carta']]))===['inventario','users','Negocio','Carta'],'Frecuencia: lo que no es módulo conserva su orden detrás');
+$a(InicioAdministrativo::GRUPO_MODULO['vitrina']==='carta','La vitrina de la caja va con la carta, no con el sistema');
+// Personal: lo último visitado primero; lo nunca abierto, por frecuencia.
+$recientes=['configuration'=>'2026-11-07 10:00:00.000','menu'=>'2026-11-07 12:30:00.500','inventario'=>'2026-11-06 09:00:00.000','retirado'=>'2026-11-07 13:00:00.000'];
+$personal=array_column(InicioAdministrativo::ordenar($todas,$recientes),'modulo');
+$a(array_slice($personal,0,3)===['menu','configuration','inventario'],'Recientes: del más nuevo al más viejo');
+$a($personal[3]==='pdv' && count($personal)===15 && end($personal)==='printers','Recientes: el resto conserva el orden por frecuencia, sin perder ni sumar tarjetas');
+$a(!in_array('retirado',$personal,true),'Una visita a un módulo que el perfil no autoriza no hace aparecer nada');
+$a(array_column(InicioAdministrativo::ordenar($todas,[]),'modulo')===$ordenadas,'Sin visitas, el orden es el de frecuencia');
+$a(array_map(static fn($t)=>$t['modulo']??$t['titulo'],InicioAdministrativo::ordenar([['titulo'=>'Negocio'],['modulo'=>'users'],['modulo'=>'inventario']],['users'=>'2026-11-07 08:00:00.000']))===['users','inventario','Negocio'],'Recientes: lo que no es módulo sigue detrás');
+// Qué página cuenta como visita a qué tesela.
+$v=static fn(string $ctx,string $url,array $q=[]):?string=>\Services\Security\VisitasModulos::moduloDe($ctx,$url,$q,\Services\Security\Permisos::clasificarDirecto($url)['modulos']??[]);
+$a($v('panaderia','/panaderia/caja')==='pdv','Visita: la caja de Panadería es su Punto de venta');
+$a($v('panaderia','/admin/panaderia/menu/vitrina')==='vitrina' && $v('panaderia','/admin/panaderia/menu')==='menu','Visita: la vitrina de la caja no es el Menú');
+$a($v('restaurante','/admin/almacenes',['vista'=>'transferencias'])==='transferencias' && $v('restaurante','/admin/almacenes')==='inventario','Visita: Transferencias se distingue de Almacenes');
+$a($v('restaurante','/punto-de-venta')==='pdv' && $v('restaurante','/area/cocina')==='area' && $v('restaurante','/admin/menu/edit')==='menu' && $v('restaurante','/admin/configuracion/avisos')==='configuration','Visita: subpáginas cuentan para su módulo');
+$a($v('restaurante','/admin')===null && $v('global','/admin/global/menus')===null,'Visita: el inicio y las páginas de varios módulos no cuentan');
 echo "Inicio M1.1: {$n} comprobaciones OK.\n";

@@ -131,6 +131,42 @@
                     </div>
                 </fieldset>
 
+                <?php /* Sólo Panadería: el color es el de la familia en su caja de
+                         mostrador (chip, teclas y punto de la línea del ticket). El
+                         POS de Restaurante no pinta categorías, así que allá sería un
+                         campo que no cambia nada. Vacío = automático: la caja le da el
+                         que le toca por su lugar en la carta (CajaMostrador). */ ?>
+                <?php if ($menuContexto === 'panaderia') : ?>
+                    <?php $colorActual = CategoriasMenu::normalizarColor($categoria->color ?? null); ?>
+                    <?php /* Cinco pills de una palabra, del mismo ancho (admin-menu__colores
+                             en menu.scss). Lo que hace «Automático» va en la ayuda del campo
+                             y no bajo la pill: con su explicación debajo, la pill crecía al
+                             doble de alto y de ancho que las de color, y al no caber las
+                             cinco una sola bajaba a ocupar toda una fila. */ ?>
+                    <fieldset class="admin-field admin-form-grid__full admin-pills admin-menu__colores" aria-describedby="color-ayuda">
+                        <legend class="admin-field__label">Color en la caja</legend>
+                        <div class="admin-pills__group">
+                            <label class="admin-pill">
+                                <input type="radio" name="color" value="" <?php echo $colorActual === null ? 'checked' : ''; ?>>
+                                <span class="admin-menu__muestra admin-menu__muestra--auto" aria-hidden="true"></span>
+                                <span class="admin-pill__body">
+                                    <span class="admin-pill__title">Automático</span>
+                                </span>
+                            </label>
+                            <?php foreach (CategoriasMenu::COLORES as $valor => $nombreColor) : ?>
+                                <label class="admin-pill">
+                                    <input type="radio" name="color" value="<?php echo htmlspecialchars($valor, ENT_QUOTES); ?>" <?php echo $colorActual === $valor ? 'checked' : ''; ?>>
+                                    <span class="admin-menu__muestra" data-color="<?php echo htmlspecialchars($valor, ENT_QUOTES); ?>" aria-hidden="true"></span>
+                                    <span class="admin-pill__body">
+                                        <span class="admin-pill__title"><?php echo htmlspecialchars($nombreColor); ?></span>
+                                    </span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="admin-field__hint" id="color-ayuda">Pinta el botón de la categoría y las teclas de sus productos en la caja, siempre con texto blanco. En automático, la caja reparte los cuatro colores por el orden de las categorías en la carta.</p>
+                    </fieldset>
+                <?php endif; ?>
+
                 <?php /* El mismo campo de foto que el platillo, en modo «categoria» y
                          en grande. Sin JS, el <input type="file"> se ve nativo y el
                          servidor resuelve igual. */ ?>

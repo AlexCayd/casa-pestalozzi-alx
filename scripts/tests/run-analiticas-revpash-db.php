@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * RevPASH sólo del salón (database/ANALITICAS.md §3.2).
+ * RevPASH sólo del salón (docs/modulos/analiticas.md §3.2).
  *
  * Fija las dos mitades de la fórmula: el numerador cuenta lo vendido en mesas
  * del salón —barras, Llevar y Caja no ocupan asiento del comedor— y el

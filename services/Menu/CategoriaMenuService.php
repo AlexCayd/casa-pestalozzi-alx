@@ -213,18 +213,19 @@ class CategoriaMenuServiceMultinegocio extends CategoriaMenuService
         $unidad = ContextoNegocio::unidad($ctx); $db = ActiveRecord::getDB();
         $resultado = ContextoNegocio::transaccion(function () use ($db,$unidad,$categoria) {
             ContextoNegocio::exigir('menu','editar',ContextoNegocio::slug(),true);
-            $stmt=$db->prepare('INSERT INTO categorias (unidad_id,carta,nombre,img,activo,orden) VALUES (?,?,?,?,?,?)');
+            $stmt=$db->prepare('INSERT INTO categorias (unidad_id,carta,nombre,img,activo,orden,color) VALUES (?,?,?,?,?,?,?)');
             if (!$stmt) throw new \RuntimeException($db->error);
             $carta=CategoriasMenu::normalizarCarta($categoria->carta); $nombre=(string)$categoria->nombre; $img=$categoria->img; $activo=(int)$categoria->activo; $orden=isset($categoria->orden)?(int)$categoria->orden:0;
-            $stmt->bind_param('isssii',$unidad,$carta,$nombre,$img,$activo,$orden);
+            $color=CategoriasMenu::normalizarColor($categoria->color);
+            $stmt->bind_param('isssiis',$unidad,$carta,$nombre,$img,$activo,$orden,$color);
             self::ejecutar($stmt); $id=(int)$db->insert_id; $stmt->close();
             $fila=self::buscar($id,$unidad);
-            if (!$fila || $fila['img'] !== $img) throw new \RuntimeException('No fue posible verificar la categoría creada.');
-            return ['id'=>$id,'carta'=>$carta];
+            if (!$fila || $fila['img'] !== $img || $fila['color'] !== $color) throw new \RuntimeException('No fue posible verificar la categoría creada.');
+            return ['id'=>$id,'carta'=>$carta,'color'=>$color];
         });
         $data=self::payload($resultado);
         if (!$data) { ImagenUploader::eliminar($categoria->img); return ['ok'=>false,'codigo'=>self::ERROR_GUARDADO,'categoria'=>$categoria]; }
-        $categoria->id=(int)$data['id']; $categoria->unidad_id=$unidad; $categoria->carta=$data['carta'];
+        $categoria->id=(int)$data['id']; $categoria->unidad_id=$unidad; $categoria->carta=$data['carta']; $categoria->color=$data['color'];
         return ['ok'=>true,'codigo'=>self::CREADA,'categoria'=>$categoria];
     }
 
@@ -239,13 +240,14 @@ class CategoriaMenuServiceMultinegocio extends CategoriaMenuService
             ContextoNegocio::exigir('menu','editar',ContextoNegocio::slug(),true);
             $fila=self::buscar($id,$unidad,true); if (!$fila) return ['no_existe'=>true];
             $imagenAnterior=(string)($fila['img']??'');
-            $stmt=$db->prepare('UPDATE categorias SET nombre=?, carta=?, img=?, activo=?, orden=? WHERE id=? AND unidad_id=? LIMIT 1');
+            $stmt=$db->prepare('UPDATE categorias SET nombre=?, carta=?, img=?, activo=?, orden=?, color=? WHERE id=? AND unidad_id=? LIMIT 1');
             if (!$stmt) throw new \RuntimeException($db->error);
             $nombre=(string)$categoria->nombre; $carta=CategoriasMenu::normalizarCarta($categoria->carta); $img=$categoria->img; $activo=(int)$categoria->activo; $orden=isset($categoria->orden)?(int)$categoria->orden:0;
-            $stmt->bind_param('sssiiii',$nombre,$carta,$img,$activo,$orden,$id,$unidad); self::ejecutar($stmt); $stmt->close();
+            $color=CategoriasMenu::normalizarColor($categoria->color);
+            $stmt->bind_param('sssiisii',$nombre,$carta,$img,$activo,$orden,$color,$id,$unidad); self::ejecutar($stmt); $stmt->close();
             $guardada=self::buscar($id,$unidad);
-            if (!$guardada || $guardada['nombre']!==$nombre || $guardada['carta']!==$carta || $guardada['img']!==$img || (int)$guardada['activo']!==$activo || (int)$guardada['orden']!==$orden) throw new \RuntimeException('El estado persistido no coincide con la categoría solicitada.');
-            return ['ok'=>true,'carta'=>$carta];
+            if (!$guardada || $guardada['nombre']!==$nombre || $guardada['carta']!==$carta || $guardada['img']!==$img || (int)$guardada['activo']!==$activo || (int)$guardada['orden']!==$orden || $guardada['color']!==$color) throw new \RuntimeException('El estado persistido no coincide con la categoría solicitada.');
+            return ['ok'=>true,'carta'=>$carta,'color'=>$color];
         });
         if (!empty($resultado['no_existe'])) {
             ImagenUploader::eliminar($categoria->img);
@@ -257,7 +259,7 @@ class CategoriaMenuServiceMultinegocio extends CategoriaMenuService
             if ((string)$categoria->img!== (string)$imagenAnterior) { ImagenUploader::eliminar($categoria->img); $categoria->img=$imagenAnterior; }
             return ['ok'=>false,'codigo'=>self::ERROR_GUARDADO,'categoria'=>$categoria];
         }
-        $categoria->carta=$data['carta'];
+        $categoria->carta=$data['carta']; $categoria->color=$data['color'];
         if ((string)$categoria->img!==$imagenAnterior) ImagenUploader::eliminar($imagenAnterior);
         return ['ok'=>true,'codigo'=>self::ACTUALIZADA,'categoria'=>$categoria];
     }
@@ -288,7 +290,7 @@ class CategoriaMenuServiceMultinegocio extends CategoriaMenuService
 
     private static function buscar(int $id,int $unidad,bool $lock=false): ?array
     {
-        $stmt=ActiveRecord::getDB()->prepare('SELECT id,unidad_id,nombre,carta,img,activo,orden FROM categorias WHERE id=? AND unidad_id=? LIMIT 1'.($lock?' FOR UPDATE':''));
+        $stmt=ActiveRecord::getDB()->prepare('SELECT id,unidad_id,nombre,carta,img,activo,orden,color FROM categorias WHERE id=? AND unidad_id=? LIMIT 1'.($lock?' FOR UPDATE':''));
         if (!$stmt) throw new \RuntimeException(ActiveRecord::getDB()->error);
         $stmt->bind_param('ii',$id,$unidad); self::ejecutar($stmt); $fila=$stmt->get_result()->fetch_assoc()?:null; $stmt->close(); return $fila;
     }

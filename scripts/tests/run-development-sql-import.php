@@ -35,7 +35,7 @@ try {
     $db->query("CREATE DATABASE `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");$owned[]=[$name,$token];$db->select_db($name);
     $db->query('CREATE TABLE _cp_multinegocio_owner(token CHAR(64) PRIMARY KEY) ENGINE=InnoDB');
     $stmt=$db->prepare('INSERT INTO _cp_multinegocio_owner(token) VALUES (?)');$stmt->execute([$token]);$stmt->close();
-    foreach(['database/ddl.sql','database/deploy.sql','database/menu-restaurante.sql','database/development.sql'] as $file) {
+    foreach(['database/ddl.sql','database/deploy.sql','database/development.sql'] as $file) {
         $phase=$file;
         Multinegocio\SqlArchivo::ejecutar($db,$root.'/'.$file);
     }

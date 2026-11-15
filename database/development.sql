@@ -1,5 +1,5 @@
 -- Fixtures reproducibles 3E, exclusivamente development/test.
--- Requiere ddl.sql, deploy.sql y menu-restaurante.sql en una base nueva.
+-- Requiere ddl.sql y deploy.sql (que trae el menú preservado) en una base nueva.
 -- Se ejecuta una sola vez: las PK y el marcador rechazan una segunda carga.
 -- Las cuentas de referencia permanecen inactivas, sin credenciales conocidas.
 -- admin_demo se inserta solo en el DML development/test: en importacion directa si falta marca de instalador, o por guard CLI.
@@ -860,4 +860,180 @@ SELECT u.id,3,m.modulo,'operar' FROM usuarios u
 INSERT INTO usuario_unidad_permisos(usuario_id,unidad_id,modulo,nivel)
 SELECT id,3,'anular','operar' FROM usuarios WHERE username='encargada_panaderia';
 INSERT INTO esquema_versiones(version) VALUES ('datos-caja-panaderia-v1');
+COMMIT;
+
+-- Cafetería de Panadería: la barra de café del mostrador, que se vende en la
+-- caja (/panaderia/caja) con sus opciones. Datos sintéticos; IDs 1501–1599.
+--  · Identidades propias (productos 1501–1508), no las 66–71 del Restaurante:
+--    A4 retiró la asociación comercial cruzada y esas 112 filas son
+--    intocables. Nombre, precio, opciones y receta son decisión de Panadería.
+--  · Sin pieza de vitrina: la bebida se prepara al momento, así que la venta
+--    consume la receta de la oferta (ConsumoOferta, camino de receta) y el
+--    ticket guarda receta y costo para Finanzas.
+--  · Los insumos viven en «Barra de café», almacén propio de Panadería que
+--    admite negativos: como en la vitrina, la caja no rechaza un café porque el
+--    conteo no cuadre; se concilia después. Leche, café, avena, chocolate
+--    oscuro, té negro y canela reutilizan su identidad del catálogo maestro
+--    (por ID, con saldo propio); el resto son artículos nuevos.
+--  · Cada grupo predetermina la opción más pedida. Deslactosada y bebidas
+--    vegetales sustituyen la leche base en proporción (también la que agrega el
+--    tamaño grande); doble, grande y shot extra agregan insumo.
+--  · En la caja, las opciones de cada bebida se eligen en la hoja por pasos
+--    que abre su tecla.
+--  · La foto de la sección es la del mostrador con la máquina de espresso:
+--    aún no hay una propia de la barra.
+START TRANSACTION;
+INSERT INTO categorias(id,unidad_id,carta,nombre,img,activo,orden) VALUES
+ (1501,3,'comida','Cafetería','build/images/panaderia.webp',1,5);
+INSERT INTO ingredientes(id,nombre,unidad,costo,activo) VALUES
+ (1501,'Leche deslactosada','ml','0.0190',1),
+ (1502,'Bebida de almendra','ml','0.0420',1),
+ (1503,'Chocolate de mesa','g','0.1500',1),
+ (1504,'Piloncillo','g','0.0400',1),
+ (1505,'Té verde','g','0.4500',1),
+ (1506,'Manzanilla','g','0.3200',1),
+ (1507,'Infusión de frutos rojos','g','0.5500',1);
+INSERT INTO almacenes(id,unidad_id,nombre,permitir_negativos,activo) VALUES
+ (1501,3,'Barra de café',1,1);
+-- Saldo y versión de apertura = la única entrada de la bitácora de abajo.
+INSERT INTO almacen_articulos(almacen_id,articulo_id,unidad_id,saldo,minimo,activo,version) VALUES
+ (1501,1002,3,'20000.000','4000.000',1,1),(1501,1003,3,'3000.000','1000.000',1,1),
+ (1501,1004,3,'6000.000','2000.000',1,1),(1501,1010,3,'1000.000','300.000',1,1),
+ (1501,1019,3,'300.000','100.000',1,1),(1501,1020,3,'200.000','50.000',1,1),
+ (1501,1501,3,'8000.000','2000.000',1,1),(1501,1502,3,'4000.000','1000.000',1,1),
+ (1501,1503,3,'2000.000','500.000',1,1),(1501,1504,3,'1500.000','400.000',1,1),
+ (1501,1505,3,'200.000','60.000',1,1),(1501,1506,3,'150.000','50.000',1,1),
+ (1501,1507,3,'150.000','50.000',1,1);
+INSERT INTO operaciones_inventario(unidad_id,tipo,actor_tipo,usuario_id,origen,clave_idempotencia,hash_solicitud,referencia,resultado,fecha)
+VALUES (3,'entrada','automatizado',NULL,'fixture_desarrollo','dev-cafeteria-apertura-barra',SHA2('dev-cafeteria-apertura-barra',256),'apertura barra de café',JSON_OBJECT('fixture',true),NOW());
+SET @dev_op_barra = LAST_INSERT_ID();
+INSERT INTO movimientos_inventario(operacion_id,unidad_id,almacen_id,articulo_id,tipo,delta,motivo,nota,costo_unitario,fecha)
+SELECT @dev_op_barra,3,aa.almacen_id,aa.articulo_id,'entrada',aa.saldo,'apertura','Surtido inicial simulado de la barra.',i.costo,NOW()
+  FROM almacen_articulos aa JOIN ingredientes i ON i.id=aa.articulo_id
+ WHERE aa.almacen_id=1501 AND aa.unidad_id=3;
+INSERT INTO productos(id,nombre,descripcion,img) VALUES
+ (1501,'Espresso','Espresso de la casa, extraído al momento.',NULL),
+ (1502,'Americano','Espresso doble alargado con agua caliente.',NULL),
+ (1503,'Cappuccino','Espresso doble con leche vaporizada y espuma cremosa.',NULL),
+ (1504,'Latte','Espresso doble con leche vaporizada y una capa fina de espuma.',NULL),
+ (1505,'Mocha','Espresso doble, chocolate oscuro y leche vaporizada.',NULL),
+ (1506,'Café de olla','Café de grano infusionado con piloncillo y canela.',NULL),
+ (1507,'Chocolate caliente','Chocolate de mesa batido con leche caliente.',NULL),
+ (1508,'Té / Infusión','Té negro o verde, manzanilla o frutos rojos.',NULL);
+-- Precios de mostrador, por debajo de los de la carta del Restaurante. Área:
+-- la única de Panadería; la caja no manda comandas a ningún tablero.
+INSERT INTO ofertas_producto(id,producto_id,unidad_id,categoria_id,precio,area_id,activo,orden) VALUES
+ (1501,1501,3,1501,'35.00',10,1,1),
+ (1502,1502,3,1501,'42.00',10,1,2),
+ (1503,1503,3,1501,'52.00',10,1,3),
+ (1504,1504,3,1501,'55.00',10,1,4),
+ (1505,1505,3,1501,'62.00',10,1,5),
+ (1506,1506,3,1501,'38.00',10,1,6),
+ (1507,1507,3,1501,'55.00',10,1,7),
+ (1508,1508,3,1501,'35.00',10,1,8);
+INSERT INTO historial_precios(unidad_id,oferta_id,precio_anterior,precio_nuevo,motivo,usuario_id)
+SELECT unidad_id,id,NULL,precio,'alta',1003 FROM ofertas_producto WHERE id BETWEEN 1501 AND 1508 AND unidad_id=3;
+-- Receta por taza chica: espresso sencillo 9 g; el resto lleva doble (18 g).
+INSERT INTO recetas(id,oferta_id,unidad_id,version,activo) VALUES
+ (1501,1501,3,1,1),(1502,1502,3,1,1),(1503,1503,3,1,1),(1504,1504,3,1,1),
+ (1505,1505,3,1,1),(1506,1506,3,1,1),(1507,1507,3,1,1),(1508,1508,3,1,1);
+INSERT INTO receta_componentes(id,receta_id,unidad_id,articulo_id,subreceta_id,cantidad) VALUES
+ (1501,1501,3,1003,NULL,'9.000'),
+ (1502,1502,3,1003,NULL,'18.000'),
+ (1503,1503,3,1003,NULL,'18.000'),(1504,1503,3,1002,NULL,'150.000'),
+ (1505,1504,3,1003,NULL,'18.000'),(1506,1504,3,1002,NULL,'200.000'),
+ (1507,1505,3,1003,NULL,'18.000'),(1508,1505,3,1002,NULL,'180.000'),(1509,1505,3,1010,NULL,'25.000'),
+ (1510,1506,3,1003,NULL,'15.000'),(1511,1506,3,1504,NULL,'15.000'),(1512,1506,3,1020,NULL,'1.000'),
+ (1513,1507,3,1503,NULL,'40.000'),(1514,1507,3,1002,NULL,'240.000'),
+ (1515,1508,3,1019,NULL,'3.000');
+INSERT INTO producto_variantes(id,oferta_id,unidad_id,grupo,nombre,icono,precio_delta,predeterminada,orden_grupo,orden,activo) VALUES
+ (1501,1501,3,'Carga','Sencillo','op-grano',0.00,1,0,0,1),
+ (1502,1501,3,'Carga','Doble','op-doble',12.00,0,0,1,1),
+ (1503,1502,3,'Tamaño','Chico','op-tamano-chico',0.00,1,0,0,1),
+ (1504,1502,3,'Tamaño','Grande','op-tamano-grande',10.00,0,0,1,1),
+ (1505,1502,3,'Temperatura','Caliente','op-caliente',0.00,1,1,0,1),
+ (1506,1502,3,'Temperatura','Helado','op-frio',5.00,0,1,1,1),
+ (1507,1503,3,'Leche','Entera','op-leche',0.00,1,0,0,1),
+ (1508,1503,3,'Leche','Deslactosada','op-leche',0.00,0,0,1,1),
+ (1509,1503,3,'Leche','Avena','op-avena',15.00,0,0,2,1),
+ (1510,1503,3,'Leche','Almendra','op-almendra',15.00,0,0,3,1),
+ (1511,1503,3,'Tamaño','Chico','op-tamano-chico',0.00,1,1,0,1),
+ (1512,1503,3,'Tamaño','Grande','op-tamano-grande',12.00,0,1,1,1),
+ (1513,1504,3,'Leche','Entera','op-leche',0.00,1,0,0,1),
+ (1514,1504,3,'Leche','Deslactosada','op-leche',0.00,0,0,1,1),
+ (1515,1504,3,'Leche','Avena','op-avena',15.00,0,0,2,1),
+ (1516,1504,3,'Leche','Almendra','op-almendra',15.00,0,0,3,1),
+ (1517,1504,3,'Tamaño','Chico','op-tamano-chico',0.00,1,1,0,1),
+ (1518,1504,3,'Tamaño','Grande','op-tamano-grande',12.00,0,1,1,1),
+ (1519,1504,3,'Temperatura','Caliente','op-caliente',0.00,1,2,0,1),
+ (1520,1504,3,'Temperatura','Helado','op-frio',5.00,0,2,1,1),
+ (1521,1504,3,'Carga','Normal','op-grano',0.00,1,3,0,1),
+ (1522,1504,3,'Carga','Shot extra','op-extra',12.00,0,3,1,1),
+ (1523,1505,3,'Leche','Entera','op-leche',0.00,1,0,0,1),
+ (1524,1505,3,'Leche','Deslactosada','op-leche',0.00,0,0,1,1),
+ (1525,1505,3,'Leche','Avena','op-avena',15.00,0,0,2,1),
+ (1526,1505,3,'Leche','Almendra','op-almendra',15.00,0,0,3,1),
+ (1527,1505,3,'Temperatura','Caliente','op-caliente',0.00,1,1,0,1),
+ (1528,1505,3,'Temperatura','Helado','op-frio',5.00,0,1,1,1),
+ (1529,1506,3,'Tamaño','Chico','op-tamano-chico',0.00,1,0,0,1),
+ (1530,1506,3,'Tamaño','Grande','op-tamano-grande',10.00,0,0,1,1),
+ (1531,1507,3,'Leche','Entera','op-leche',0.00,1,0,0,1),
+ (1532,1507,3,'Leche','Deslactosada','op-leche',0.00,0,0,1,1),
+ (1533,1507,3,'Leche','Avena','op-avena',15.00,0,0,2,1),
+ (1534,1507,3,'Leche','Almendra','op-almendra',15.00,0,0,3,1),
+ (1535,1508,3,'Té','Negro','op-taza',0.00,1,0,0,1),
+ (1536,1508,3,'Té','Verde','op-planta',0.00,0,0,1,1),
+ (1537,1508,3,'Té','Manzanilla','op-planta',0.00,0,0,2,1),
+ (1538,1508,3,'Té','Frutos rojos','op-fruta',0.00,0,0,3,1);
+-- Helado y las predeterminadas no tocan insumos (el hielo no se inventaría).
+INSERT INTO variante_ajustes(id,variante_id,oferta_id,unidad_id,articulo_id,cantidad,accion,articulo_nuevo_id,subreceta_nueva_id,nueva_cantidad) VALUES
+ (1501,1502,1501,3,1003,'9.000','agregar',NULL,NULL,NULL),
+ (1502,1504,1502,3,1003,'9.000','agregar',NULL,NULL,NULL),
+ (1503,1508,1503,3,1002,'150.000','sustituir',1501,NULL,'150.000'),
+ (1504,1509,1503,3,1002,'150.000','sustituir',1004,NULL,'150.000'),
+ (1505,1510,1503,3,1002,'150.000','sustituir',1502,NULL,'150.000'),
+ (1506,1512,1503,3,1002,'90.000','agregar',NULL,NULL,NULL),
+ (1507,1514,1504,3,1002,'200.000','sustituir',1501,NULL,'200.000'),
+ (1508,1515,1504,3,1002,'200.000','sustituir',1004,NULL,'200.000'),
+ (1509,1516,1504,3,1002,'200.000','sustituir',1502,NULL,'200.000'),
+ (1510,1518,1504,3,1002,'120.000','agregar',NULL,NULL,NULL),
+ (1511,1522,1504,3,1003,'9.000','agregar',NULL,NULL,NULL),
+ (1512,1524,1505,3,1002,'180.000','sustituir',1501,NULL,'180.000'),
+ (1513,1525,1505,3,1002,'180.000','sustituir',1004,NULL,'180.000'),
+ (1514,1526,1505,3,1002,'180.000','sustituir',1502,NULL,'180.000'),
+ (1515,1530,1506,3,1003,'6.000','agregar',NULL,NULL,NULL),
+ (1516,1530,1506,3,1504,'6.000','agregar',NULL,NULL,NULL),
+ (1517,1532,1507,3,1002,'240.000','sustituir',1501,NULL,'240.000'),
+ (1518,1533,1507,3,1002,'240.000','sustituir',1004,NULL,'240.000'),
+ (1519,1534,1507,3,1002,'240.000','sustituir',1502,NULL,'240.000'),
+ (1520,1536,1508,3,1019,'3.000','sustituir',1505,NULL,'3.000'),
+ (1521,1537,1508,3,1019,'3.000','sustituir',1506,NULL,'2.000'),
+ (1522,1538,1508,3,1019,'3.000','sustituir',1507,NULL,'3.000');
+-- Origen explícito de cada artículo que la receta o una opción puede descontar;
+-- sin él la caja rechaza la venta completa (arquitectura §6).
+INSERT INTO oferta_consumos(oferta_id,articulo_id,unidad_id,almacen_id) VALUES
+ (1501,1003,3,1501),
+ (1502,1003,3,1501),
+ (1503,1003,3,1501),(1503,1002,3,1501),(1503,1501,3,1501),(1503,1004,3,1501),(1503,1502,3,1501),
+ (1504,1003,3,1501),(1504,1002,3,1501),(1504,1501,3,1501),(1504,1004,3,1501),(1504,1502,3,1501),
+ (1505,1003,3,1501),(1505,1002,3,1501),(1505,1010,3,1501),(1505,1501,3,1501),(1505,1004,3,1501),(1505,1502,3,1501),
+ (1506,1003,3,1501),(1506,1504,3,1501),(1506,1020,3,1501),
+ (1507,1503,3,1501),(1507,1002,3,1501),(1507,1501,3,1501),(1507,1004,3,1501),(1507,1502,3,1501),
+ (1508,1019,3,1501),(1508,1505,3,1501),(1508,1506,3,1501),(1508,1507,3,1501);
+INSERT INTO esquema_versiones(version) VALUES ('datos-cafeteria-panaderia-v1');
+COMMIT;
+
+-- Datos comerciales propios de cada oferta de los fixtures (ddl.sql, A1/A3).
+-- Debe ser el último bloque: una oferta insertada después quedaría fuera de
+-- productos_oferta. Se copian de la identidad técnica; la única divergencia
+-- local de los fixtures es la foto de vitrina de la Focaccia de Panadería
+-- (oferta 1207, la misma que su personalización M1.2 histórica).
+START TRANSACTION;
+INSERT INTO oferta_datos_comerciales(oferta_id,nombre,descripcion,img)
+SELECT o.id,p.nombre,p.descripcion,p.img
+  FROM ofertas_producto o JOIN productos p ON p.id=o.producto_id
+  LEFT JOIN oferta_datos_comerciales d ON d.oferta_id=o.id
+ WHERE d.oferta_id IS NULL;
+UPDATE oferta_datos_comerciales SET img='build/images/panaderia-vitrina.webp' WHERE oferta_id=1207;
+INSERT INTO esquema_versiones(version) VALUES ('datos-comerciales-desarrollo-v1');
 COMMIT;

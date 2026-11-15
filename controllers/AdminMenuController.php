@@ -410,6 +410,12 @@ class AdminMenuController
             $categoria->sincronizar(array_intersect_key($_POST, array_flip(['nombre','carta'])));
             $categoria->activo = isset($_POST['activo']) ? 1 : 0;
             $categoria->img = $imagenActual;
+            // Sólo si viene: el formulario de Panadería lo manda (vacío =
+            // automático) y el interruptor de visibilidad del listado no, que
+            // así conserva el color guardado.
+            if (array_key_exists('color', $_POST)) {
+                $categoria->color = CategoriasMenu::normalizarColor($_POST['color']);
+            }
 
             $alertas = $categoria->validar();
             $imagen = $_FILES['imagen'] ?? null;
