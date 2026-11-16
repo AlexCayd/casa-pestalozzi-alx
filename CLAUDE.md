@@ -13,14 +13,14 @@ vigentes están en la [clasificación documental](docs/desarrollo/clasificacion-
   Transferencias (M0.5-B) y el Asistente IA, con consultas preensambladas por
   ámbito: Panadería pregunta por su caja, almacenes y menú; Global, por el
   consolidado de almacenes, sin ventas ([configuración](docs/config.md#asistente-ia)).
-- **M1 / M1.2**: catálogo comercial, Menú administrativo de Panadería y productos y
-  recetas estándar de la casa publicados desde Global
+- **A4 / M2**: Menú y recetas locales, artículos unificados y presentaciones;
+  Productos de la casa y su publicación Global fueron retirados
   ([catálogo](docs/modulos/catalogo-comercial.md), [recetas](docs/modulos/recetas.md)).
 - **Finanzas**: Restaurante y Panadería (ventas en caja, referencias de
   panadería) y el consolidado de sólo lectura de Global
   ([finanzas](docs/modulos/finanzas.md)).
 - **Análisis de datos**: Restaurante, Panadería (métricas de caja, mapa de calor de
-  venta) y el comparativo de Global con los productos de la casa
+  venta) y comparativos de menús locales en Global
   ([analíticas](docs/modulos/analiticas.md)).
 - **Landing de la Panadería** (`/panaderia`): pública, con su vitrina leída del
   menú de la Panadería y encargos por WhatsApp; comparte con la portada la capa
@@ -31,6 +31,13 @@ vigentes están en la [clasificación documental](docs/desarrollo/clasificacion-
   atómicos, la venta descuenta la pieza de vitrina (no la receta), horneadas,
   anulación del día con NIP de encargado y corte; «Vitrina de la caja» en el
   Menú de Panadería define opciones y piezas ([caja](docs/modulos/caja-panaderia.md)).
+- **M3 (refactor de Almacenes)**: tipo de venta preparado/reventa, contenido por
+  pieza, faltantes de venta con conciliación de origen y regularizaciones; ningún
+  saldo es negativo ([arquitectura §16](docs/arquitectura.md#16-m3-tipo-de-venta-y-faltantes-de-inventario)).
+- **M6 (Artículos y preparaciones)**: una lista de 15 por página con alta en un
+  diálogo y una ficha única con «¿Cómo se obtiene?» y «Dónde se usa»; las capacidades
+  siguen siendo el contrato del motor, pero se derivan
+  ([arquitectura §18](docs/arquitectura.md#18-m6-alta-en-un-paso-y-clasificacion-de-articulos)).
 - **Pendiente**: producción, encargos y catering ([backlog](docs/backlog.md)).
 
 Una tabla, ruta, fixture o pantalla no acredita un flujo terminado.
@@ -71,7 +78,7 @@ usuario y lista permitida para identificadores SQL dinámicos.
   ([API](API.md#9-jwt-de-integraciones)).
 - Preservar CSRF, límites de intentos, reautenticación y protección del último
   superadministrador activo. Detalle en arquitectura
-  [§4](docs/arquitectura.md#4-autenticacion-autorizacion-y-usuarios).
+  [§4](docs/arquitectura.md#4-autenticación-autorización-y-usuarios).
 
 ## Datos
 
@@ -85,7 +92,7 @@ usuario y lista permitida para identificadores SQL dinámicos.
 - **Instalación**: sólo `php scripts/desarrollo/instalar.php` sobre una base **nueva**
   (rechaza una existente). Carga `ddl.sql` → `deploy.sql` → `development.sql` y hace
   el bootstrap de `admin_demo`. `database/` lleva sólo esos tres archivos, sin
-  migraciones aparte: esquema (con M2 y A1/A3) en `ddl.sql`, datos estructurales
+  migraciones aparte: esquema (con A1/A3 y M2–M5) en `ddl.sql`, datos estructurales
   en `deploy.sql` —que termina con el menú original entre las marcas
   `menu-restaurante:inicio`/`fin` (112 productos, intocables)— y fixtures en
   `development.sql`; una base anterior se reinstala. Ver [instalación](docs/desarrollo/instalacion.md).

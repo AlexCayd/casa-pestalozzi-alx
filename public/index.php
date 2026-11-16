@@ -59,6 +59,14 @@ foreach (['/admin','/admin/global','/admin/panaderia'] as $baseAlmacenes) {
         $router->post($baseAlmacenes.'/almacenes/catalogo'.$catalogoRuta,[\Controllers\AdminArticulosController::class,'catalogoMaestro']);
     }
     $router->post($baseAlmacenes.'/almacenes/operacion',[AdminAlmacenesController::class,'guardar']);
+    // Proveedores de cada ámbito (arquitectura §17). Bajo /almacenes heredan la
+    // clasificación `inventario` de Permisos sin una excepción nueva.
+    $router->get($baseAlmacenes.'/almacenes/proveedores',[\Controllers\AdminProveedoresController::class,'index']);
+    $router->get($baseAlmacenes.'/almacenes/proveedores/nuevo',[\Controllers\AdminProveedoresController::class,'nuevo']);
+    $router->get($baseAlmacenes.'/almacenes/proveedores/ficha',[\Controllers\AdminProveedoresController::class,'ficha']);
+    foreach(['guardar','asignaciones','eliminar'] as $accionProveedor){
+        $router->post($baseAlmacenes.'/almacenes/proveedores/'.$accionProveedor,[\Controllers\AdminProveedoresController::class,$accionProveedor]);
+    }
 }
 
 // Home
@@ -115,7 +123,7 @@ $router->get('/admin/panaderia', [\Controllers\AdminContextosController::class, 
 foreach (['index'=>'', 'create'=>'/create', 'edit'=>'/edit', 'categories'=>'/categorias', 'categoryEdit'=>'/categorias/edit'] as $metodo=>$sufijo) {
     $router->get('/admin/panaderia/menu'.$sufijo, [AdminMenuController::class, $metodo]);
 }
-foreach (['create'=>'/create', 'edit'=>'/edit', 'toggle'=>'/toggle', 'delete'=>'/delete', 'categoryCreate'=>'/categorias/create', 'categoryEdit'=>'/categorias/edit', 'categoryDelete'=>'/categorias/delete'] as $metodo=>$sufijo) {
+foreach (['create'=>'/create', 'edit'=>'/edit', 'toggle'=>'/toggle', 'delete'=>'/delete', 'confirmarTipoVenta'=>'/tipo-venta', 'categoryCreate'=>'/categorias/create', 'categoryEdit'=>'/categorias/edit', 'categoryDelete'=>'/categorias/delete'] as $metodo=>$sufijo) {
     $router->post('/admin/panaderia/menu'.$sufijo, [AdminMenuController::class, $metodo]);
 }
 $router->get('/admin/panaderia/menu/pdf', [AdminMenuController::class,'pdfPanaderia']);
@@ -139,6 +147,8 @@ $router->post('/admin/panaderia/recetas/subrecetas/delete', [AdminRecetasControl
 $router->get('/admin/panaderia/inventario', static function ($router) { header('Location: /admin/panaderia/almacenes',true,302); });
 $router->get('/admin', [AdminController::class, 'index']);
 $router->get('/admin/analytics', [AdminController::class, 'analytics']);
+$router->get('/admin/analytics/informe.pdf', [AdminController::class, 'analyticsInforme']);
+$router->get('/admin/almacenes/informe.pdf', [AdminAlmacenesController::class, 'informe']);
 $router->get('/admin/api/analytics/venta-por-hora', [AdminController::class, 'ventaPorHora']);
 // Panadería tiene su análisis (ventas en caja, mapa de calor de venta) y su
 // tabla de horas; Global, el comparativo de los dos negocios.
@@ -211,6 +221,7 @@ $router->get('/admin/menu/edit',                [AdminMenuController::class, 'ed
 $router->post('/admin/menu/edit',               [AdminMenuController::class, 'edit']);
 $router->post('/admin/menu/delete',             [AdminMenuController::class, 'delete']);
 $router->post('/admin/menu/toggle',             [AdminMenuController::class, 'toggle']);
+$router->post('/admin/menu/tipo-venta',         [AdminMenuController::class, 'confirmarTipoVenta']);
 $router->get('/admin/menu/variantes',           [AdminMenuController::class, 'variantes']);
 $router->post('/admin/api/menu/variantes',      [AdminMenuController::class, 'guardarVariantes']);
 $router->get('/admin/api/consultas',            [AdminConsultasController::class, 'consultar']);
@@ -232,6 +243,7 @@ $router->get('/admin/api/area-items', [AdminAreaController::class, 'areaItems'])
 $router->post('/admin/api/advance-item', [AdminAreaController::class, 'advanceItem']);
 $router->post('/admin/api/rollback-item', [AdminAreaController::class, 'rollbackItem']);
 $router->get('/admin/reservaciones', [AdminReservacionController::class, 'index']);
+$router->get('/admin/reservaciones/informe.pdf', [AdminReservacionController::class, 'informe']);
 $router->get('/admin/reservaciones/crear', [AdminReservacionController::class, 'create']);
 $router->post('/admin/reservaciones/crear', [AdminReservacionController::class, 'store']);
 // Operación de reservaciones se retiró: su dirección lleva al POS (ver Auth).
@@ -263,6 +275,7 @@ $router->get('/admin/feedback', [AdminController::class, 'feedback']);
 $router->post('/admin/feedback/refresh', [AdminController::class, 'feedbackRefresh']);
 $router->get('/admin/api/feedback-areas', [AdminController::class, 'feedbackAreas']);
 $router->get('/admin/tickets', [AdminController::class, 'tickets']);
+$router->get('/admin/tickets/informe.pdf', [AdminController::class, 'ticketsInforme']);
 
 // Inventario (Ingredientes)
 $router->get('/admin/inventario',           [AdminInventarioController::class, 'index']);
@@ -271,14 +284,15 @@ $router->post('/admin/inventario/create',   [AdminInventarioController::class, '
 $router->get('/admin/inventario/edit',      [AdminInventarioController::class, 'edit']);
 $router->post('/admin/inventario/edit',     [AdminInventarioController::class, 'edit']);
 $router->post('/admin/inventario/delete',   [AdminInventarioController::class, 'delete']);
-$router->post('/admin/inventario/ajustar',  [AdminInventarioController::class, 'ajustar']);
+// /admin/inventario/ajustar (ajuste rápido) se retiró con el conteo físico: auditoría A-4.
 $router->post('/admin/inventario/entrada',  [AdminInventarioController::class, 'entrada']);
 $router->post('/admin/inventario/merma',    [AdminInventarioController::class, 'merma']);
 // Consulta previa al borrado: qué recetas usan el ingrediente. Bajo /admin/api/
 // queda protegida por el prefijo, sin tocar ninguna allowlist.
 $router->get('/admin/api/inventario/uso',   [AdminInventarioController::class, 'uso']);
 // Proveedores: submódulo de inventario. Cuelgan de los ingredientes, que es lo
-// que se compra; un platillo se produce aquí.
+// que se compra; un platillo se produce aquí. En modo multinegocio estas rutas
+// redirigen a /admin/almacenes/proveedores (AdminProveedoresController).
 $router->get('/admin/inventario/proveedores',         [AdminInventarioController::class, 'proveedores']);
 $router->get('/admin/inventario/proveedores/create',  [AdminInventarioController::class, 'proveedorCreate']);
 $router->post('/admin/inventario/proveedores/create', [AdminInventarioController::class, 'proveedorCreate']);
@@ -344,6 +358,7 @@ $router->get('/admin/reservations/development-tools', $redir301('/admin/reservac
 
 // Finanzas
 $router->get('/admin/finanzas',                  [AdminFinanzasController::class, 'index']);
+$router->get('/admin/finanzas/informe.pdf',      [AdminFinanzasController::class, 'informe']);
 $router->post('/admin/finanzas/gasto/guardar',   [AdminFinanzasController::class, 'guardarGasto']);
 $router->post('/admin/finanzas/gasto/eliminar',  [AdminFinanzasController::class, 'eliminarGasto']);
 // Panadería tiene sus finanzas y sus gastos fijos; Global sólo el consolidado

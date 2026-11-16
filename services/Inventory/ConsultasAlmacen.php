@@ -35,11 +35,11 @@ final class ConsultasAlmacen
             $alertasCond=($where?implode(' AND ',$where).' AND ':'').$alertaSql;
             $totalAlertas=(int)$this->sql('SELECT COUNT(*) FROM ingredientes i WHERE '.$alertasCond,array_merge($args,$param))->get_result()->fetch_row()[0];
             // Ordenar antes de paginar: solo prioriza alertas del alcance elegido.
-            $articulos=$this->sql('SELECT i.id AS articulo_id,i.nombre,i.unidad,i.costo,i.activo FROM ingredientes i'.$cond.' ORDER BY '.$alertaSql.' DESC,i.nombre,i.id LIMIT ? OFFSET ?',array_merge($args,$param,[$f['por_pagina'],($f['pagina']-1)*$f['por_pagina']]))->get_result()->fetch_all(MYSQLI_ASSOC);
+            $articulos=$this->sql('SELECT i.id AS articulo_id,i.nombre,i.unidad,i.contenido_pieza,i.costo,i.activo FROM ingredientes i'.$cond.' ORDER BY '.$alertaSql.' DESC,i.nombre,i.id LIMIT ? OFFSET ?',array_merge($args,$param,[$f['por_pagina'],($f['pagina']-1)*$f['por_pagina']]))->get_result()->fetch_all(MYSQLI_ASSOC);
             $mapa=[];
             foreach($articulos as $i) {
                 $id=(int)$i['articulo_id']; $i['articulo_id']=$id;
-                $i['saldo_total']='0.000'; $i['minimo_total']='0.000'; $i['alerta']=false; $i['ambitos']=[];
+                $i['saldo_total']='0.000'; $i['minimo_total']='0.000'; $i['faltante_total']='0.000'; $i['alerta']=false; $i['ambitos']=[];
                 $mapa[$id]=$i;
             }
             if($mapa) {
@@ -55,10 +55,30 @@ final class ConsultasAlmacen
                     }
                     $mapa[$id]['alerta']=$mapa[$id]['alerta']||$alerta;
                     $mapa[$id]['ambitos'][$slug]['almacenes'][]=['almacen_id'=>(int)$r['almacen_id'],'nombre'=>$r['almacen_nombre'],'saldo'=>$r['saldo'],'minimo'=>$r['minimo'],
-                        'activo'=>(bool)$r['almacen_activo'],'asociacion_activa'=>(bool)$r['activo'],'version'=>(int)$r['version'],'alerta'=>$alerta];
+                        'activo'=>(bool)$r['almacen_activo'],'asociacion_activa'=>(bool)$r['activo'],'version'=>(int)$r['version'],'alerta'=>$alerta,'faltante'=>'0.000','faltante_en_confirmacion'=>'0.000'];
                 }
+                // El saldo nunca baja de cero (§16): lo que una venta no encontró es un
+                // faltante sin conciliar. Se muestra junto al saldo de su almacén como
+                // deuda; sólo se adjunta a asociaciones ya visibles en este alcance.
+                $deudas=$this->sql("SELECT almacen_id,articulo_id,SUM(cantidad-cantidad_conciliada) sin_conciliar,SUM(cantidad_en_confirmacion) en_confirmacion FROM faltantes_inventario WHERE articulo_id IN (".implode(',',array_fill(0,count($ids),'?')).") AND estado IN('pendiente','en_confirmacion') GROUP BY almacen_id,articulo_id",$ids)->get_result();
+                $porAsociacion=[];
+                while($d=$deudas->fetch_assoc()) $porAsociacion[(int)$d['articulo_id'].':'.(int)$d['almacen_id']]=$d;
+                if($porAsociacion) foreach($mapa as $id=>&$art) foreach($art['ambitos'] as &$amb) foreach($amb['almacenes'] as &$w) {
+                    $d=$porAsociacion[$id.':'.$w['almacen_id']]??null;
+                    if(!$d) continue;
+                    $w['faltante']=DecimalInventario::cantidad(DecimalInventario::leer($d['sin_conciliar']));
+                    $w['faltante_en_confirmacion']=DecimalInventario::cantidad(DecimalInventario::leer($d['en_confirmacion']));
+                    $art['faltante_total']=$this->sumarDecimal($art['faltante_total'],$w['faltante']);
+                }
+                unset($art,$amb,$w);
             }
-            foreach($mapa as &$i) $i['ambitos']=array_values($i['ambitos']);
+            foreach($mapa as &$i) {
+                $i['ambitos']=array_values($i['ambitos']);
+                // Lectura en piezas (§16): el saldo sigue en la unidad base.
+                $i['saldo_piezas']=DecimalInventario::enPiezas($i['saldo_total'],$i['contenido_pieza'],$i['unidad']);
+                foreach($i['ambitos'] as &$amb) foreach($amb['almacenes'] as &$w) $w['saldo_piezas']=DecimalInventario::enPiezas($w['saldo'],$i['contenido_pieza'],$i['unidad']);
+                unset($amb,$w);
+            }
             unset($i);
             return ['codigo'=>'EXISTENCIAS_CONSULTADAS','contexto'=>$ctx,'total'=>$total,'total_alertas'=>$totalAlertas,'pagina'=>$f['pagina'],'por_pagina'=>$f['por_pagina'],'articulos'=>array_values($mapa)];
         });
@@ -101,6 +121,78 @@ final class ConsultasAlmacen
             $rows=$this->sql('SELECT m.id,m.operacion_id,m.almacen_id,a.nombre AS almacen_nombre,a.activo AS almacen_activo,m.articulo_id,i.nombre AS articulo_nombre,i.unidad,u.slug,m.tipo,m.delta,m.costo_unitario,m.motivo,m.nota,m.movimiento_origen_id,m.fecha,o.actor_tipo,o.usuario_id,o.origen,o.referencia'.$from.' ORDER BY m.fecha DESC,m.id DESC LIMIT ? OFFSET ?',array_merge($args,[$f['por_pagina'],($f['pagina']-1)*$f['por_pagina']]))->get_result()->fetch_all(MYSQLI_ASSOC);
             return ['codigo'=>'MOVIMIENTOS_CONSULTADOS','total'=>$total,'pagina'=>$f['pagina'],'por_pagina'=>$f['por_pagina'],'movimientos'=>$rows];
         });
+    }
+
+    /** Informe agregado sin paginación, con foto actual y movimientos del periodo. */
+    public function informe(string $ctx, array $rango, string $generadoEn): array
+    {
+        $ambito = $this->alcance->autorizar($ctx, 'ver', null, false);
+        $unidad = $ambito['unidad_id'];
+        $fin = (new \DateTimeImmutable($rango['end']))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        $desde = $rango['start'] . ' 00:00:00';
+        $foto = $this->sql('SELECT COUNT(*) relaciones, COUNT(DISTINCT aa.articulo_id) articulos,
+                COALESCE(SUM(aa.saldo < aa.minimo),0) alertas
+            FROM almacen_articulos aa JOIN almacenes a ON a.id=aa.almacen_id AND a.unidad_id=aa.unidad_id
+            JOIN ingredientes i ON i.id=aa.articulo_id
+            WHERE aa.unidad_id=? AND aa.activo=1 AND a.activo=1 AND i.activo=1', [$unidad])->get_result()->fetch_assoc();
+        $almacenes = $this->sql('SELECT a.nombre, COUNT(aa.articulo_id) relaciones,
+                COALESCE(SUM(aa.saldo < aa.minimo),0) alertas
+            FROM almacenes a LEFT JOIN almacen_articulos aa ON aa.almacen_id=a.id AND aa.unidad_id=a.unidad_id AND aa.activo=1
+                AND EXISTS (SELECT 1 FROM ingredientes i WHERE i.id=aa.articulo_id AND i.activo=1)
+            WHERE a.unidad_id=? AND a.activo=1 GROUP BY a.id,a.nombre ORDER BY a.nombre,a.id', [$unidad])->get_result()->fetch_all(MYSQLI_ASSOC);
+        $alertas = $this->sql('SELECT a.nombre almacen,i.nombre articulo,i.unidad,aa.saldo,aa.minimo
+            FROM almacen_articulos aa JOIN almacenes a ON a.id=aa.almacen_id AND a.unidad_id=aa.unidad_id
+            JOIN ingredientes i ON i.id=aa.articulo_id
+            WHERE aa.unidad_id=? AND aa.activo=1 AND a.activo=1 AND i.activo=1 AND aa.saldo<aa.minimo
+            ORDER BY a.nombre,a.id,i.nombre,i.id LIMIT 10', [$unidad])->get_result()->fetch_all(MYSQLI_ASSOC);
+        $tipos = $this->sql('SELECT m.tipo, COUNT(*) total,
+                COALESCE(SUM(CASE WHEN m.tipo=\'merma\' AND m.costo_unitario IS NOT NULL THEN ABS(m.delta)*m.costo_unitario ELSE 0 END),0) merma_conocida,
+                COALESCE(SUM(CASE WHEN m.tipo=\'merma\' AND m.costo_unitario IS NULL THEN 1 ELSE 0 END),0) merma_sin_costo
+            FROM movimientos_inventario m JOIN almacenes a ON a.id=m.almacen_id AND a.unidad_id=m.unidad_id
+            WHERE m.unidad_id=? AND m.fecha>=? AND m.fecha<? GROUP BY m.tipo ORDER BY m.tipo', [$unidad, $desde, $fin])->get_result()->fetch_all(MYSQLI_ASSOC);
+        $totalMovimientos = 0; $merma = 0.0; $sinCosto = 0; $filasTipos = [];
+        foreach ($tipos as $tipo) {
+            $n = (int)$tipo['total']; $totalMovimientos += $n;
+            $merma += (float)$tipo['merma_conocida']; $sinCosto += (int)$tipo['merma_sin_costo'];
+            $filasTipos[] = [$tipo['tipo'], $n];
+        }
+        $filasAlmacenes = [];
+        foreach ($almacenes as $almacen) $filasAlmacenes[] = [$almacen['nombre'], (int)$almacen['relaciones'], (int)$almacen['alertas']];
+        $filasAlertas = [];
+        foreach ($alertas as $alerta) $filasAlertas[] = [$alerta['almacen'], $alerta['articulo'], $alerta['unidad'], (float)$alerta['saldo'], (float)$alerta['minimo']];
+        $resumen = 'Al generar el informe hay ' . (int)$foto['alertas'] . ' relaciones bajo mínimo en ' . count($almacenes) . ' almacenes activos.';
+        $resumen .= ' En el periodo se registraron ' . $totalMovimientos . ' movimientos.';
+        $movimientoSinCosto = $sinCosto === 1 ? 'movimiento' : 'movimientos';
+        if ($sinCosto > 0) $resumen .= ' Hay ' . $sinCosto . ' ' . $movimientoSinCosto . ' de merma sin costo conocido.';
+        $resumen .= (int)$foto['alertas'] > count($alertas)
+            ? ' Se muestran 10 alertas actuales; el indicador incluye todas las relaciones bajo mínimo.'
+            : ' El detalle de alertas cubre todas las relaciones actualmente bajo mínimo.';
+        $resumen .= ' Las alertas describen el estado actual, no el cierre del periodo seleccionado.';
+        return [
+            'id' => 'inventario', 'titulo' => 'Informe de inventario y movimientos', 'contexto' => ucfirst($ctx),
+            'periodo' => ['inicio' => $rango['start'], 'fin' => $rango['end']],
+            'generadoEn' => $generadoEn, 'corteDatos' => $generadoEn, 'resumen' => $resumen,
+            'kpis' => [
+                ['etiqueta' => 'Almacenes activos', 'valor' => count($almacenes), 'formato' => 'entero'],
+                ['etiqueta' => 'Relaciones físicas activas', 'valor' => (int)$foto['relaciones'], 'formato' => 'entero'],
+                ['etiqueta' => 'Artículos distintos activos', 'valor' => (int)$foto['articulos'], 'formato' => 'entero'],
+                ['etiqueta' => 'Relaciones bajo mínimo', 'valor' => (int)$foto['alertas'], 'formato' => 'entero'],
+                ['etiqueta' => 'Movimientos del periodo', 'valor' => $totalMovimientos, 'formato' => 'entero'],
+                ['etiqueta' => 'Merma con costo conocido', 'valor' => $merma, 'formato' => 'moneda'],
+            ],
+            'secciones' => [
+                ['id' => 'movimientos_tipos', 'orden' => 30, 'titulo' => 'Movimientos por tipo en el periodo', 'tipo' => 'tabla', 'columnas' => ['Tipo', 'Movimientos'], 'formatos' => ['texto', 'entero'], 'filas' => $filasTipos],
+                ['id' => 'almacenes_actuales', 'orden' => 20, 'titulo' => 'Almacenes activos al generar', 'tipo' => 'tabla', 'grafica' => ['tipo' => 'barras', 'unidad' => 'Relaciones almacén/artículo', 'series' => [1, 2]], 'columnas' => ['Almacén', 'Relaciones activas', 'Bajo mínimo'], 'formatos' => ['texto', 'entero', 'entero'], 'filas' => $filasAlmacenes, 'vacio' => 'No hay almacenes activos al generar.'],
+                ['id' => 'alertas_actuales', 'orden' => 10, 'titulo' => 'Hasta 10 alertas actuales', 'tipo' => 'tabla', 'anchos' => [34, 26, 10, 15, 15], 'columnas' => ['Almacén', 'Artículo', 'Unidad', 'Saldo', 'Mínimo'], 'formatos' => ['texto', 'texto', 'texto', 'cantidad', 'cantidad'], 'filas' => $filasAlertas, 'vacio' => 'Sin alertas actuales al generar.'],
+            ],
+            'notas' => [
+                'El informe cubre todos los almacenes del negocio; no aplica selección de almacenes, búsqueda ni filtros de artículo o tipo de la pantalla.',
+                'Existencias, mínimos y alertas son una fotografía al generar; no representan saldos históricos al final del periodo.',
+                'Las relaciones bajo mínimo se cuentan por almacén y artículo. Un artículo en varios almacenes es un solo artículo distinto y varias relaciones.',
+                'Los movimientos se cuentan por fecha registrada, incluidos los de almacenes actualmente inactivos. No se suman saldos de unidades incompatibles.',
+                'La merma usa el costo congelado de movimientos que lo tienen; quedan fuera ' . $sinCosto . ' ' . $movimientoSinCosto . ' de merma sin costo conocido.',
+            ],
+        ];
     }
 
     private function filtros(string $ctx,array $filtros,array $permitidos): array
@@ -152,7 +244,7 @@ final class ConsultasAlmacen
     {
         return TransaccionInventario::ejecutar($this->db,$consulta,'REPEATABLE READ');
     }
-    private function sql(string $sql,array $args=[]): \mysqli_stmt { $s=$this->db->prepare($sql); $s->execute($args); return $s; }
+    private function sql(string $sql,array $args=[]): \mysqli_stmt { $s=$this->db->prepare($sql); if($s===false || !$s->execute($args)) throw new \RuntimeException('No se pudo consultar Inventario.'); return $s; }
     private function buscar(string $q): string { return '%'.str_replace(['!','%','_'],['!!','!%','!_'],$q).'%'; }
     private function entero(mixed $v,int $min,int $max): int
     {

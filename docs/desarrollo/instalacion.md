@@ -15,7 +15,8 @@ existente): respaldarla y reinstalarla con el procedimiento de abajo.
 `database/` lleva sólo tres archivos, y el instalador
 (`Services\Development\Instalacion`) los carga en este orden:
 
-- `ddl.sql`: el esquema completo, incluidos M1.2, M2 y A1/A3.
+- `ddl.sql`: el esquema completo, incluidos M1.2, M2, A1/A3 y M3–M5 (tipo de
+  venta, faltantes y proveedores).
 - `deploy.sql`: datos estructurales, el mapa de mesas y, al final, el menú
   preservado de Restaurante entre las marcas `menu-restaurante:inicio` y
   `menu-restaurante:fin`, seguido de los datos comerciales de esas ofertas.
@@ -186,10 +187,15 @@ Iniciar el servidor con document root `public/`. Para una comprobación local
 sin Apache, el servidor integrado de PHP puede arrancarse desde la raíz:
 
 ```sh
-php -S 127.0.0.1:8080 -t public
+php -S 127.0.0.1:3000 -t public scripts/dev-router.php
 ```
 
-La configuración de URL y reescritura de un despliegue Apache/Nginx debe enviar
+El router de desarrollo envía las rutas inexistentes (incluidas las que terminan
+en `.pdf`) a `public/index.php` y deja que el servidor entregue los archivos
+estáticos existentes dentro de `public/`, excepto archivos ocultos como
+`.htaccess`. Sin él, PHP 8.2 devuelve su 404 de
+servidor para rutas con punto como los informes PDF. Apache ignora el script y
+continúa con `public/.htaccess`; en Apache/Nginx, la configuración debe enviar
 las rutas de la aplicación a `public/index.php`. No servir scripts de instalación
 ni el archivo de entorno desde HTTP.
 
@@ -235,17 +241,18 @@ No copiar INSERTs de revisiones anteriores.
 Los resultados y conteos de una ejecución se registran fuera de la documentación
 operativa; verificar el DML de la revisión elegida con run-instalacion-3e.php.
 
-## Bases anteriores a M2 o A1/A3
+## Bases anteriores a M2, A1/A3 o M3–M5
 
-M2 y A1/A3 ya no tienen migración aparte: su esquema está en `ddl.sql` y los
+M2, A1/A3 y M3–M5 no tienen migración aparte: su esquema está en `ddl.sql` y los
 datos comerciales por oferta se crean al final de `deploy.sql` y
 `development.sql`. Una base de desarrollo anterior se respalda y se reinstala
 sobre una base nueva; no se le aplican bloques sueltos de `ddl.sql`.
 
 Para una base operativa anterior, las migraciones retiradas
 (`m2-articulos.sql`, `a1-datos-comerciales-oferta.sql`,
-`a3-datos-comerciales-local.sql` y `scripts/menu/a3-preflight.php`) siguen en
-el historial de git. Antes de aplicarlas, obtener un respaldo consistente,
+`a3-datos-comerciales-local.sql`, `scripts/menu/a3-preflight.php`,
+`m3-tipo-venta.sql`, `m4-faltantes.sql` y `m5-proveedores.sql`) siguen en el
+historial de git; M4 es la que convierte los saldos negativos en faltantes. Antes de aplicarlas, obtener un respaldo consistente,
 comprobar su restauración en otro destino y ensayar allí la actualización con
 conteos y hashes de productos, ofertas, tickets, saldos e imágenes. MySQL
 confirma el DDL fuera de una transacción: ante un fallo, recuperar desde el
