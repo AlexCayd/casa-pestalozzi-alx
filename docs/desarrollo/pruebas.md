@@ -12,6 +12,54 @@ relacionadas con el cambio, registrar sus resultados y no presentar evidencia de
 una entrega anterior como resultado actual. Las revisiones A4, M2 y A6, sus
 resultados y capturas se recuperan en la historia de Git.
 
+## Asociaciones automáticas y entrada con conciliación (22 nov 2026)
+
+Contrato en [arquitectura §20](../arquitectura.md#20-asociaciones-automáticas-y-entrada-con-conciliación).
+Mismo árbol y bases temporales que el retiro de presentaciones.
+
+| Suite | Resultado |
+|---|---|
+| `run-almacen-area.php` (nueva, `npm run test:almacen-area:db`) | PASS: 55; entrada que asocia, asociación inactiva, almacén ajeno, permisos y IDs ajenos del área, completar sin pisar elecciones, entrada + conciliación con rollback, replay y regularización |
+| `npm run test:php` / `npm run test:js` | PASS |
+| `run-faltantes.php`, `run-faltantes-vista-db.php`, `run-articulos-m2.php`, `run-tipo-venta.php`, `run-menu-a4.php`, `run-a3-datos-comerciales.php`, `run-articulos-m6.php`, `run-caja-panaderia-db.php`, `run-menu-preservacion-db.php` | PASS |
+
+Ajustes a pruebas existentes por el cambio de contrato: `run-faltantes-vista-db.php`
+elige la entrada de Barra (ahora hay más destinos), `run-variantes-consumo.php` espera
+la asignación automática por almacén único y `run-almacenes-ux.php` espera la entrada
+del artículo sin asociación. Límites: `run-variantes-consumo.php` sigue fallando en
+`ARTICULO_SIN_ALMACEN` como en la línea base y `run-almacenes-ux.php` se detiene en el
+motivo obligatorio de transferencias, que los cambios sin commit hicieron opcional.
+No hubo recorrido HTTP ni navegador.
+
+## Retiro de presentaciones (22 nov 2026)
+
+Contrato en [arquitectura §19](../arquitectura.md#19-retiro-de-presentaciones-una-receta-por-platillo).
+Ejecutado sobre el árbol de trabajo de `main` con cambios previos sin commit, en
+bases temporales propias de cada runner (`--host 127.0.0.1 --base
+casa_pestalozzi_practicum --entorno development`):
+
+| Suite | Resultado |
+|---|---|
+| `npm run test:php` | PASS |
+| `npm run test:js` (con `map.js` reconstruido) | PASS |
+| `run-ux2.php` | PASS: 41; antes fallaba en la línea base y ahora afirma el retiro de la ruta |
+| `run-resolucion-articulos-m2.php`, `run-articulos-capacidades-ux.cjs`, `run-menu-a4-ui.cjs`, `run-inicio-m11.php` | PASS |
+| `run-articulos-m2.php` | PASS: 129; venta, snapshot, idempotencia, cancelación y variantes sobre la receta única |
+| `run-tipo-venta.php` | PASS: 49; reventa rechazada con `REVENTA_COMPOSICION` desde `RecetasOferta` |
+| `run-faltantes.php` / `run-faltantes-vista-db.php` | PASS: 69 / 36 |
+| `run-menu-a4.php` | PASS: 5 565; incluye el barrido que prohíbe referencias a las tablas retiradas |
+| `run-a3-datos-comerciales.php`, `run-articulos-m6.php`, `run-caja-panaderia-db.php`, `run-menu-preservacion-db.php` | PASS: 51, 10, 77 y 7 casos |
+
+Límites: `run-articulos-m2-ui.cjs` falla en «Existencias no ejecuta elaboración»
+porque el `articulos.js` sin commit ya no tiene selectores de modalidad/versión (en
+HEAD pasa). `run-variantes-consumo.php` y `run-menu-m11.php` fallan como en la línea
+base; `run-estandares-estructura-m12.php` exige que no exista
+`database/actualizaciones/`; `run-multinegocio-3b.php` espera el POS de Panadería
+deshabilitado. `run-almacenes-3c.php` exige una base llamada `casa-pestalozzi` y no se
+ejecutó. `pruebas-http-m2.php`, `pruebas-http-ux2.php` y
+`pruebas-http-m3-funcional.php` se adaptaron al editor de receta, pero exigen el
+harness HTTP 127.0.0.1:8094 y no se ejecutaron.
+
 ## Integración de `refactor-almacenes` con `main`
 
 12 de noviembre de 2026. Criterio: en Almacenes, Proveedores y Recetas manda la
@@ -102,7 +150,7 @@ conflicto de versión entre dos administradores se probó con versión vieja
 secuencial, no con dos procesos. No hubo recorrido HTTP con sesión ni lector de
 pantalla real; la interfaz se revisó en navegador con arneses y datos simulados.
 `run-menu-m11.php`, `run-variantes-consumo.php` y `run-ux2.php` fallan igual en la
-línea base.
+línea base (`run-ux2.php` pasa desde el retiro de presentaciones).
 
 ## Cierre A4
 

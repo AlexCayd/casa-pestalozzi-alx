@@ -4,11 +4,11 @@
 
 Productos de la casa y sus políticas dejaron de ser una funcionalidad operativa
 en A4; no se planea un módulo equivalente. Los datos históricos se preservan.
-M2 incorpora artículos unificados, elaboraciones anidadas e inmutables,
-presentaciones y variantes administrativas de Panadería, con un único resolvedor
-y snapshots históricos. La caja de mostrador de Panadería ya opera (arquitectura
-§7). Siguen pendientes integrar presentaciones a la caja (M3), producción
-física por lotes (M2.5) y devoluciones comerciales posteriores a la anulación
+M2 incorpora artículos unificados, elaboraciones anidadas e inmutables y
+variantes administrativas de Panadería, con un único resolvedor y snapshots
+históricos; cada platillo tiene una sola receta (las presentaciones se retiraron,
+arquitectura §19). La caja de mostrador de Panadería ya opera (arquitectura §7).
+Siguen pendientes la producción física por lotes (M2.5) y devoluciones comerciales posteriores a la anulación
 del día. Los comparativos de Finanzas y Análisis Global están disponibles en
 solo lectura.
 Las recetas mínimas de fixtures requieren fichas culinarias completas antes de
@@ -88,8 +88,8 @@ pendientes.
 ## Funcionalidades nuevas pendientes
 
 M1.1 entrega PDF privado Panadería y biblioteca Global autorizada. La landing
-pública muestra su vitrina y la caja vende en mostrador; producción física y la
-integración de presentaciones a caja siguen pendientes. M2 completa sus recetas
+pública muestra su vitrina y la caja vende en mostrador; la producción física
+sigue pendiente. M2 completa sus recetas
 administrativas; la revisión culinaria de datos de cada negocio sigue siendo una
 tarea operativa previa a su uso real.
 Validación histórica pendiente: adaptar `run-contextos-isolated.php` al esquema de

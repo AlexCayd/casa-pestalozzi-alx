@@ -149,6 +149,27 @@
         });
     }
 
+    // Un solo botón para mostrar u ocultar todas las contraseñas de su sección:
+    // el alta de usuarios pide tres campos y comparar a ciegas es lo que falla.
+    // `data-pw-visible` marca lo que se destapó para no tocar otros campos de texto.
+    function initPasswordToggleAll() {
+        document.querySelectorAll('[data-password-toggle-all]').forEach(function (button) {
+            const scope = button.closest('[data-user-credential-section], form') || document;
+            const text = button.querySelector('[data-password-toggle-all-text]');
+
+            button.addEventListener('click', function () {
+                const show = button.getAttribute('aria-pressed') !== 'true';
+                scope.querySelectorAll('input[type="password"], input[data-pw-visible]').forEach(function (input) {
+                    input.type = show ? 'text' : 'password';
+                    if (show) input.setAttribute('data-pw-visible', '');
+                    else input.removeAttribute('data-pw-visible');
+                });
+                button.setAttribute('aria-pressed', show ? 'true' : 'false');
+                if (text) text.textContent = show ? 'Ocultar contraseñas' : 'Mostrar contraseñas';
+            });
+        });
+    }
+
     function initPasswordStrengthValidation() {
         const passwordPattern = /^(?=.*[A-Z])(?=.*\d).{8,}$/;
 
@@ -642,9 +663,37 @@
         });
     }
 
+    // Los avisos de resultado (confirmación o error tras guardar) estorban si se
+    // quedan: a los 5 s se desvanecen y se retiran del DOM. Los de un diálogo se
+    // respetan, porque ahí el error acompaña al formulario abierto.
+    function initAvisosEfimeros() {
+        const avisos = document.querySelectorAll('.admin-menu__flash, .admin-menu__alert');
+        avisos.forEach(function (aviso) {
+            if (aviso.closest('.admin-modal, dialog')) return;
+            window.setTimeout(function () {
+                if (!aviso.isConnected) return;
+                let retirado = false;
+                const retirar = function () {
+                    if (retirado) return;
+                    retirado = true;
+                    aviso.remove();
+                };
+                aviso.style.maxHeight = aviso.offsetHeight + 'px';
+                aviso.getBoundingClientRect(); // fija la altura de partida
+                aviso.classList.add('is-saliendo');
+                aviso.addEventListener('transitionend', function (e) {
+                    if (e.propertyName === 'max-height') retirar();
+                });
+                window.setTimeout(retirar, 900);
+            }, 5000);
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         initAdminSidebar();
+        initAvisosEfimeros();
         initPasswordToggles();
+        initPasswordToggleAll();
         initPasswordStrengthValidation();
         initDeleteConfirmations();
         initUserDeleteModal();

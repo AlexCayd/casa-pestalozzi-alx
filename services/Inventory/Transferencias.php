@@ -21,7 +21,7 @@ final class Transferencias
             $permitidas=$accion==='solicitar'?['clave','origen_id','destino_id','lineas','motivo']:['clave','transferencia_id','version','lineas','motivo'];
             if(array_diff(array_keys($datos),$permitidas))throw new InventarioError('DATOS_INVALIDOS','Campos de transferencia no permitidos.');
             $clave=self::texto($datos['clave']??null,120);
-            $motivo=self::texto($datos['motivo']??null,255);
+            $motivo=self::motivoOpcional($datos['motivo']??null);
             $hash=hash('sha256',json_encode([$accion,$datos],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
             $actor=$this->alcance->actorId();$unidad=$permiso['unidad_id'];
             $this->sql('INSERT INTO transferencia_comandos(actor_id,unidad_id,clave,hash_solicitud) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE clave=VALUES(clave)',[$actor,$unidad,$clave,$hash]);
@@ -117,7 +117,7 @@ final class Transferencias
                 $this->sql('UPDATE transferencias SET estado=?,version=?,emisor_id=IF(?=\'enviar\',?,emisor_id),receptor_id=IF(?=\'recibir\',?,receptor_id),enviada_at=IF(?=\'enviar\',NOW(),enviada_at),recibida_at=IF(? IN(\'recibida\',\'cerrada\'),NOW(),recibida_at) WHERE id=?',[$estado,$version,$accion,$actor,$accion,$actor,$accion,$estado,$id]);
                 if($op!==null)$this->sql('UPDATE operaciones_inventario SET resultado=? WHERE id=?',[json_encode(['transferencia_id'=>$id,'estado'=>$estado],JSON_THROW_ON_ERROR),$op]);
             }
-            $this->sql('INSERT INTO transferencia_historial(transferencia_id,estado_anterior,estado_nuevo,actor_id,motivo) VALUES (?,?,?,?,?)',[$id,$anterior,$estado,$actor,mb_substr($accion.': '.$motivo,0,255)]);
+            $this->sql('INSERT INTO transferencia_historial(transferencia_id,estado_anterior,estado_nuevo,actor_id,motivo) VALUES (?,?,?,?,?)',[$id,$anterior,$estado,$actor,mb_substr($accion.($motivo!==''?': '.$motivo:''),0,255)]);
             $r=['codigo'=>'TRANSFERENCIA_CONFIRMADA','transferencia_id'=>$id,'estado'=>$estado,'version'=>$version];
             if(!empty($asociados)){
                 $marcas=implode(',',array_fill(0,count($asociados),'?'));
@@ -145,7 +145,7 @@ final class Transferencias
         }else{
             $faltantes->rechazarRegularizacion($t,$motivo);
             $this->sql("UPDATE transferencias SET estado='rechazada',version=version+1 WHERE id=?",[$t['id']]);
-            $this->sql('INSERT INTO transferencia_historial(transferencia_id,estado_anterior,estado_nuevo,actor_id,motivo) VALUES (?,?,?,?,?)',[$t['id'],$t['estado'],'rechazada',$actor,mb_substr('rechazar: '.$motivo,0,255)]);
+            $this->sql('INSERT INTO transferencia_historial(transferencia_id,estado_anterior,estado_nuevo,actor_id,motivo) VALUES (?,?,?,?,?)',[$t['id'],$t['estado'],'rechazada',$actor,mb_substr('rechazar'.($motivo!==''?': '.$motivo:''),0,255)]);
         }
         $n=$this->uno('SELECT estado,version FROM transferencias WHERE id=?',[$t['id']]);
         $r=['codigo'=>'TRANSFERENCIA_CONFIRMADA','transferencia_id'=>(int)$t['id'],'estado'=>$n['estado'],'version'=>(int)$n['version']];
@@ -246,13 +246,15 @@ final class Transferencias
         $a=$this->asociacion($w,(int)$l['articulo_id'],true);
         $saldo=DecimalInventario::cantidad(DecimalInventario::sumar(DecimalInventario::leer($a['saldo'],3,true),$delta));
         $this->sql('UPDATE almacen_articulos SET saldo=?,version=version+1 WHERE almacen_id=? AND articulo_id=?',[$saldo,$w,$l['articulo_id']]);
-        $this->sql('INSERT INTO movimientos_inventario(operacion_id,unidad_id,almacen_id,articulo_id,tipo,delta,motivo,costo_unitario,movimiento_origen_id,transferencia_linea_id) VALUES (?,?,?,?,?,?,?,?,?,?)',[$op,$unidad,$w,$l['articulo_id'],$delta<0?'transferencia_salida':'transferencia_entrada',DecimalInventario::cantidad($delta),'Transferencia: '.mb_substr($motivo,0,60),$costo,$original,$l['id']]);
+        $this->sql('INSERT INTO movimientos_inventario(operacion_id,unidad_id,almacen_id,articulo_id,tipo,delta,motivo,costo_unitario,movimiento_origen_id,transferencia_linea_id) VALUES (?,?,?,?,?,?,?,?,?,?)',[$op,$unidad,$w,$l['articulo_id'],$delta<0?'transferencia_salida':'transferencia_entrada',DecimalInventario::cantidad($delta),'Transferencia'.($motivo!==''?': '.mb_substr($motivo,0,60):''),$costo,$original,$l['id']]);
     }
     private static function lineas(mixed $v): array
     {
         if(!is_array($v)||!array_is_list($v)||count($v)<1||count($v)>100)throw new InventarioError('LINEAS_INVALIDAS','Indica de una a cien líneas.');
         $r=[];foreach($v as $l){if(!is_array($l)||array_diff(array_keys($l),['articulo_id','cantidad']))throw new InventarioError('LINEAS_INVALIDAS','Línea inválida.');$art=self::id($l['articulo_id']??null);$q=DecimalInventario::leer($l['cantidad']??null);if($q<=0||isset($r[$art]))throw new InventarioError('LINEAS_INVALIDAS','Cantidad positiva y un renglón por artículo.');$r[$art]=$q;}ksort($r,SORT_NUMERIC);return $r;
     }
+    /** El motivo es opcional en toda transferencia: ausente o vacío es '', pero si llega debe ser texto válido. */
+    private static function motivoOpcional(mixed $v): string {if($v===null)return '';if(!is_string($v)||mb_strlen($v)>255||str_contains($v," "))throw new InventarioError('DATOS_INVALIDOS','El motivo no es válido.');return trim($v);}
     private static function texto(mixed $v,int $max): string {if(!is_string($v)||trim($v)===''||mb_strlen($v)>$max||str_contains($v,"\0"))throw new InventarioError('DATOS_INVALIDOS','Indica clave y motivo con longitud válida.');return trim($v);}
     private static function id(mixed $v): int {if((!is_int($v)&&!is_string($v))||!preg_match('/^[1-9][0-9]{0,17}$/D',(string)$v))throw new InventarioError('ID_INVALIDO','Identificador inválido.');return (int)$v;}
     private static function version(mixed $v): int {if((!is_int($v)&&!is_string($v))||!preg_match('/^(0|[1-9][0-9]{0,17})$/D',(string)$v))throw new InventarioError('VERSION_INVALIDA','Versión inválida.');return (int)$v;}

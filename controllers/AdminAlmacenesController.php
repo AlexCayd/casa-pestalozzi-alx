@@ -91,6 +91,9 @@ final class AdminAlmacenesController
         $proveedoresEntrada=$proveedoresPorContexto[$ctx]??$proveedoresEntrada;
         $almacenesEditables=[];
         if($contextosEditables){try{$almacenesEditables=self::servicio()->almacenesEditables();}catch(\Throwable $e){error_log('AdminAlmacenesController::editables - '.$e->getMessage());}}
+        // §20: almacén de consumo predeterminado por área (sólo en los negocios que venden).
+        $almacenesPorArea=['areas'=>[],'almacenes'=>[]];
+        if($ctx!=='global'){try{$almacenesPorArea=\Services\Inventory\AlmacenesConsumo::porArea($ctx);}catch(\Throwable $e){error_log('AdminAlmacenesController::porArea - '.$e->getMessage());}}
         $informeHref=null;$informeAviso=null;$informePeriodoTexto=null;
         if($ctx==='restaurante') {
             try {
@@ -116,7 +119,7 @@ final class AdminAlmacenesController
             'puedeCrearAlmacen'=>$ctx==='global'&&Auth::puede('inventario','editar',$ctx)&&in_array('almacenes.crear',$facultades,true),
             'puedeNuevoArticulo'=>Auth::puede('inventario','editar',$ctx)&&Auth::puede('inventario','editar','global')&&in_array('catalogo.editar',$perfil['ambitos']['global']['facultades']??[],true),
             'puedeCatalogo'=>$ctx==='global'&&Auth::puede('inventario','editar',$ctx)&&in_array('catalogo.editar',$facultades,true),
-            'contextosEditables'=>$contextosEditables,'almacenesEditables'=>$almacenesEditables,'proveedoresPorContexto'=>$proveedoresPorContexto,
+            'contextosEditables'=>$contextosEditables,'almacenesEditables'=>$almacenesEditables,'almacenesPorArea'=>$almacenesPorArea,'proveedoresPorContexto'=>$proveedoresPorContexto,
             'proveedoresEntrada'=>$proveedoresEntrada,'proveedoresUrl'=>self::base($ctx).'/proveedores',
             'csrf'=>self::csrfContexto($ctx), 'styles'=>['/build/css/admin/inventario.css'], 'scripts'=>['/build/js/admin/inventario.js'],
         ]));
@@ -188,6 +191,13 @@ final class AdminAlmacenesController
             }
             // Alta múltiple: el aviso cuenta los almacenes para que no parezca que sólo fue uno.
             if($accion==='asociar'&&!empty($resultado['almacenes_asociados']))$mensaje='Artículo asociado a '.count((array)$resultado['almacenes_asociados']).' almacenes. Empieza sin existencias en cada uno.';
+            // §20: la entrada asoció sola el artículo a un almacén donde aún no estaba.
+            if($accion==='entrada'&&!empty($resultado['asociados']))$mensaje='Entrada registrada. El artículo quedó asociado a este almacén, con mínimo 0.';
+            if($accion==='entrada_conciliar')$mensaje='Entrada registrada y faltante conciliado.'.(!empty($resultado['asociados'])?' El artículo quedó asociado a ese almacén, con mínimo 0.':'');
+            if($accion==='almacenes_area'){
+                $n=(int)($resultado['asignados']??0);
+                $mensaje='Almacenes por área guardados.'.($n>0?' Se asignó el origen de '.$n.($n===1?' ingrediente':' ingredientes').' en '.(int)$resultado['ofertas'].((int)$resultado['ofertas']===1?' producto.':' productos.'):'');
+            }
             $_SESSION['_almacenes_flash'][$ctx]=['exito'=>[$mensaje]];
         } catch (\Throwable $e) { $_SESSION['_almacenes_flash'][$ctx]=['error'=>[$e instanceof InventarioError?$e->getMessage():'No se confirmó la operación.']]; }
         $volver=[];

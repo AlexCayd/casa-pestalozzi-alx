@@ -6,7 +6,6 @@ require __DIR__.'/soporte-m12.php';
 use Services\Inventory\AdministracionAlmacenes;
 use Services\Inventory\Almacenes;
 use Services\Inventory\Articulos as A;
-use Services\Menu\PresentacionesOferta as P;
 use Services\Menu\RecetasOferta;
 use Services\Menu\TipoVenta;
 use Services\Menu\Variantes;
@@ -68,17 +67,17 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     [$r,$p]=$crearOferta('Botella de vino M3','reventa');$a(!empty($r['resultado']),'Alta de botella como reventa');$botella=(int)$p->id;
     $a(TipoVenta::deOferta($botella,2)===['tipo_venta'=>'reventa','tipo_venta_estado'=>'confirmado'],'El panel guarda el tipo confirmado');
     foreach([$copa,$botella] as $o)$db->execute_query('INSERT INTO oferta_consumos(oferta_id,articulo_id,unidad_id,almacen_id) VALUES(?,?,2,1005)',[$o,$vino]);
-    $comp=static fn($q,$extra=[])=>['articulo_id'=>$vino,'cantidad'=>$q,'unidad'=>'ml','modalidad'=>'almacenado']+$extra;
-    $r=P::publicar('restaurante',$copa,['clave'=>'copa','nombre'=>'Copa 150 ml','precio'=>'120.00','activo'=>1,'componentes'=>[$comp('150.000')]],0,'m3_copa_000000001',true);$a(!empty($r['ok']),'Copa de 150 ml publicada');$pCopa=(int)$r['presentacion_id'];
-    $dos=['clave'=>'botella','nombre'=>'Botella','precio'=>'600.00','activo'=>1,'componentes'=>[$comp('750.000'),['articulo_id'=>1001,'cantidad'=>'1.000','unidad'=>'g','modalidad'=>'almacenado']]];
-    $no(fn()=>P::publicar('restaurante',$botella,$dos,0,'m3_botella_dos_00001',true),'Reventa con dos componentes se rechaza al publicar','REVENTA_COMPOSICION');
-    $a((int)$db->query("SELECT COUNT(*) FROM oferta_presentaciones WHERE oferta_id=$botella")->fetch_row()[0]===0,'El rechazo no deja presentación parcial');
-    $r=P::publicar('restaurante',$botella,['clave'=>'botella','nombre'=>'Botella','precio'=>'600.00','activo'=>1,'componentes'=>[$comp('750.000')]],0,'m3_botella_000000001',true);$a(!empty($r['ok']),'Botella de reventa con un componente almacenado');$pBotella=(int)$r['presentacion_id'];
+    // Un platillo tiene una sola receta: copa y botella son productos distintos sobre el mismo vino.
+    $comp=static fn($q)=>['tipo'=>'ingrediente','ref_id'=>$vino,'cantidad'=>$q,'version_receta_id'=>null];
+    $r=RecetasOferta::guardar('restaurante',$copa,[$comp('150.000')]);$a(!empty($r['ok']),'Receta de la copa de 150 ml');
+    $no(fn()=>RecetasOferta::guardar('restaurante',$botella,[$comp('750.000'),['tipo'=>'ingrediente','ref_id'=>1001,'cantidad'=>'1.000']]),'Reventa con dos componentes se rechaza al guardar','REVENTA_COMPOSICION');
+    $a((int)$db->query("SELECT COUNT(*) FROM recetas WHERE oferta_id=$botella")->fetch_row()[0]===0,'El rechazo no deja receta parcial');
+    $r=RecetasOferta::guardar('restaurante',$botella,[$comp('750.000')]);$a(!empty($r['ok']),'Botella de reventa con un componente de existencias');
 
     $db->query("INSERT INTO tickets(unidad_id,comensales,nombre,estado) VALUES(2,1,'Comanda M3','abierto')");$ticket=(int)$db->insert_id;
-    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$botella,'presentacion_id'=>$pBotella,'cantidad'=>1]],'m3_comanda_botella_01','restaurante');$a(!empty($r['ok']),'Venta de botella: '.json_encode($r));$itemBotella=(int)$r['item_ids'][0];
+    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$botella,'cantidad'=>1]],'m3_comanda_botella_01','restaurante');$a(!empty($r['ok']),'Venta de botella: '.json_encode($r));$itemBotella=(int)$r['item_ids'][0];
     $a($saldo(1005,$vino)==='750.000','Una botella de reventa descuenta 750 ml del almacén de consumo');
-    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$copa,'presentacion_id'=>$pCopa,'cantidad'=>1]],'m3_comanda_copa_0001','restaurante');$a(!empty($r['ok']),'Venta de copa');$itemCopa=(int)$r['item_ids'][0];
+    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$copa,'cantidad'=>1]],'m3_comanda_copa_0001','restaurante');$a(!empty($r['ok']),'Venta de copa');$itemCopa=(int)$r['item_ids'][0];
     $a($saldo(1005,$vino)==='600.000','La copa descuenta 150 ml del mismo artículo y saldo');
     $a($db->query("SELECT COUNT(DISTINCT articulo_id) FROM movimientos_inventario WHERE ticket_item_id IN ($itemBotella,$itemCopa)")->fetch_row()[0]==='1','Copa y botella comparten un solo saldo por vino');
 

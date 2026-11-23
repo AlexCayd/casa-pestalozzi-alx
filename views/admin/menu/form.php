@@ -96,7 +96,7 @@
             Volver
         </a>
     </header>
-    <?php if(!$esNuevo && !empty($composicionActual)): ?><section class="admin-panel admin-card admin-menu__composicion"><h3>Composición vigente</h3><p><?= htmlspecialchars($composicionActual['texto'],ENT_QUOTES,'UTF-8') ?></p><?php if($composicionActual['url']): ?><a class="admin-btn admin-btn--secondary" href="<?= htmlspecialchars(\Services\Menu\ComposicionComercial::conRetorno($composicionActual['url'],$menuContexto,$menuBase.'/edit?'.http_build_query(array_filter(['id'=>(int)$platillo->id,'volver'=>$volverContextual??null]))),ENT_QUOTES,'UTF-8') ?>"><?= htmlspecialchars($composicionActual['accion'],ENT_QUOTES,'UTF-8') ?></a><?php else: ?><p class="admin-field__hint">La composición requiere acceso de consulta a Artículos y preparaciones y, para presentaciones, a Menú.</p><?php endif; ?></section><?php endif; ?>
+    <?php if(!$esNuevo && !empty($composicionActual)): ?><section class="admin-panel admin-card admin-menu__composicion"><h3>Receta</h3><p><?= htmlspecialchars($composicionActual['texto'],ENT_QUOTES,'UTF-8') ?></p><?php if($composicionActual['url']): ?><a class="admin-btn admin-btn--secondary" href="<?= htmlspecialchars(\Services\Menu\ComposicionComercial::conRetorno($composicionActual['url'],$menuContexto,$menuBase.'/edit?'.http_build_query(array_filter(['id'=>(int)$platillo->id,'volver'=>$volverContextual??null]))),ENT_QUOTES,'UTF-8') ?>"><?= htmlspecialchars($composicionActual['accion'],ENT_QUOTES,'UTF-8') ?></a><?php else: ?><p class="admin-field__hint">Consultar la receta requiere acceso a Recetas.</p><?php endif; ?></section><?php endif; ?>
 
     <form method="POST" enctype="multipart/form-data">
         <input type="hidden" name="menu_csrf" value="<?php echo htmlspecialchars($menuCsrf, ENT_QUOTES); ?>">
@@ -234,7 +234,7 @@
                             </label>
                         <?php endforeach; ?>
                     </div>
-                    <p class="admin-field__hint"><?php echo $menuContexto === 'panaderia' ? 'Área propia asignada. Puedes configurar su receta y presentación. La producción física todavía no está disponible.' : 'Determina a qué comanda se envía cuando el mesero lo pide.'; ?></p>
+                    <p class="admin-field__hint"><?php echo $menuContexto === 'panaderia' ? 'Área propia asignada. Puedes configurar su receta. La producción física todavía no está disponible.' : 'Determina a qué comanda se envía cuando el mesero lo pide.'; ?></p>
                 </div>
 
                 <?php /* Tipo de venta (arquitectura §16). Va junto al área porque las dos
@@ -251,7 +251,7 @@
                     $tipoVigente = in_array($platillo->tipo_venta ?? null, \Services\Menu\TipoVenta::TIPOS, true) ? (string) $platillo->tipo_venta : '';
                     $tipoSugerido = !$esNuevo && ($platillo->tipo_venta_estado ?? '') === 'sugerido';
                     $tiposAyuda = [
-                        'preparado' => 'Se descuenta con su receta o presentación: una copa de 150 ml, una pasta.',
+                        'preparado' => 'Se descuenta con su receta: una copa de 150 ml, una pasta.',
                         'reventa' => 'Se vende tal cual: cada unidad descuenta un solo artículo de existencias, como una botella.',
                     ];
                 ?>

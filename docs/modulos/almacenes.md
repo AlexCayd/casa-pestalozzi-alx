@@ -12,7 +12,8 @@ mínimo y alerta. También hay etiquetas operables con teclado para saldos cero.
 
 `Nuevo artículo` exige `inventario/editar` local y Global más `catalogo.editar`.
 El servidor vuelve a comprobar ambos permisos dentro de la transacción. Crea solo
-la identidad compartida: asociarla y registrar entrada son pasos explícitos.
+la identidad compartida; la asociación nace sola con su primera entrada o con el
+almacén del área de un producto que la usa (§20).
 Los duplicados conservan `ARTICULO_DUPLICADO`; editar el maestro sigue en Global.
 `Registrar entrada` abre un selector de artículos de la página consultada. Para
 otros artículos se utiliza la búsqueda. Si hay varios almacenes operables, el
@@ -123,8 +124,11 @@ e idempotencia existentes según la operación.
 casillas agrupadas por negocio con los almacenes activos de todo negocio donde el
 usuario edita Almacenes, y asocia a todos los marcados en un envío (todos o
 ninguno). El alta de artículo trae las mismas casillas, opcionales: crea y asocia
-en un paso. «Entrada» ofrece cada almacén asociado de esos negocios, rotulado con
-su dueño, y los proveedores del dueño del almacén. El servidor autoriza cada
+en un paso. «Entrada» ofrece cada almacén activo de esos negocios, rotulado con
+su dueño, y los proveedores del dueño del almacén; donde el artículo aún no está se
+rotula «se asociará al registrar» y la entrada crea la asociación (mínimo 0) en la
+misma transacción. Una asociación desactivada no se ofrece ni se reactiva. Asociar a
+mano (menú «Más») queda para fijar un mínimo sin recibir nada. El servidor autoriza cada
 almacén en su negocio: un almacén ajeno forzado se rechaza y no deja asociaciones
 parciales. En la pantalla de un negocio sólo se listan sus existencias, así que la
 entrada entre negocios se ve desde Global. Merma y Configurar asociación siguen
@@ -273,6 +277,13 @@ Contrato en [arquitectura §16](../arquitectura.md#16-m3-tipo-de-venta-y-faltant
   en confirmación hasta que su dueño la confirma o la rechaza en Transferencias.
   Ningún origen queda negativo: sin saldo suficiente, el reparto se rechaza
   completo y el faltante sigue pendiente.
+- **Entrada y conciliación en un paso** (`accion=entrada_conciliar`, §20): en la
+  tarjeta, «Registrar entrada y conciliar» elige un almacén activo del negocio dueño
+  (el de consumo primero; se asocia si hace falta), la cantidad (al menos lo
+  pendiente; el resto queda como existencia), el precio y, opcionalmente, el
+  proveedor. Una sola confirmación registra la entrada y concilia lo pendiente desde
+  ese almacén en la misma transacción; si una parte falla no queda ninguna. Abierta
+  cuando ningún almacén propio cubre el faltante; plegada cuando sí.
 - **Existencias.** El saldo no baja de 0; la parte sin conciliar se lee junto a él
   como deuda («−30.000 g sin conciliar») en el artículo, en cada almacén y en su
   globo. El globo presenta el nombre como almacén («Almacén de Panadería») para que
@@ -308,3 +319,15 @@ herramientas. Mismo permiso `inventario`. Contrato en
 - **Retiro:** con entradas sólo se desactiva; sin ellas se elimina con confirmación.
 
 Las rutas anteriores `/admin/inventario/proveedores*` redirigen aquí en modo multinegocio.
+
+## Almacén de consumo por área (§20)
+
+Al pie de «Almacenes físicos», cada área de producción del negocio puede tener un
+almacén de consumo predeterminado (`areas_produccion.almacen_consumo_id`; editar
+requiere `inventario/editar`). Al guardar una receta, unas variantes o la ficha del
+producto, y al fijar ese almacén, `AlmacenesConsumo::completar()` asigna el origen de
+cada ingrediente pendiente al almacén del área del producto, asociándolo si aún no
+estaba (mínimo 0, sin saldo). Sin almacén de área, un artículo que sólo está en un
+almacén se asigna a ese. Nunca se pisa una elección vigente ni se reactiva una
+asociación desactivada: en esos casos decide una persona en la receta. Retirar el
+predeterminado no cambia orígenes. Global no tiene áreas.

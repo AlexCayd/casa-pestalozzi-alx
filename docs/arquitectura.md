@@ -15,14 +15,13 @@ fuente. Las ofertas mantienen precio, disponibilidad, categoría, área y orden.
 La asociación comercial cruzada no se ofrece como operación nueva. No se crean
 recetas automáticamente al registrar una oferta.
 
-Recetas, versiones de presentaciones, variantes, ajustes, referencias de artículos,
-almacenes y snapshots existentes permanecen intactos. Las recetas derivadas de un
-estándar son recetas locales versionadas y continúan utilizándose en ventas; una
-edición crea una nueva versión local. Las presentaciones heredadas usan su
-configuración local válida y no consultan `presentacion_estandares` durante una
-venta. Las tablas y triggers de publicación permanecen como historia, sin
+Recetas, variantes, ajustes, referencias de artículos, almacenes y snapshots
+existentes permanecen intactos. Las recetas derivadas de un estándar son recetas
+locales versionadas y continúan utilizándose en ventas; una edición crea una nueva
+versión local. Las tablas y triggers de publicación permanecen como historia, sin
 autoridad sobre las operaciones vigentes. A4 no elimina datos ni aplica cambios a
-la base operativa.
+la base operativa. Las presentaciones de producto se retiraron después (§19): un
+platillo tiene una sola receta.
 
 **Contexto histórico: cierre 3E, previo a A4 · 25 de octubre de 2026**
 
@@ -73,7 +72,7 @@ Usar consultas preparadas y listas permitidas para identificadores SQL dinámico
 | Almacenes e inventario | Funcional: maestro, almacenes propios, asignación, lectura consolidada, operaciones autorizadas en sus físicos y confirmación de regularizaciones que salen de ellos | Funcional: almacenes propios, artículos, entradas, ajustes, mermas, movimientos, faltantes por conciliar y alertas | Funcional: mismas operaciones locales, aisladas por propietario |
 | Catálogo maestro | Funcional para administrar artículos organizacionales | Consulta/uso autorizado en recetas e inventario | Consulta/uso autorizado en recetas e inventario |
 | Menú y ofertas | Sin módulo comercial; consulta PDF con permisos Global y del dueño (ver §15) | Menú, ofertas y escritura comercial local | Menú, ofertas y escritura comercial local |
-| Recetas y variantes | Preparaciones de artículos compartidos; sin ofertas comerciales | Recetas operativas versionadas y variantes locales | Recetas operativas versionadas y variantes locales; integración de presentaciones a caja pendiente |
+| Recetas y variantes | Preparaciones de artículos compartidos; sin ofertas comerciales | Recetas operativas versionadas y variantes locales | Recetas operativas versionadas (una por platillo) y variantes locales |
 | Reservaciones, mesas y KDS | No aplica | Flujos existentes funcionales | No implementados |
 | POS, tickets y pagos | No vende; consolidación operativa pendiente | Flujos existentes funcionales | Funcional: caja de mostrador sin mesas (`/panaderia/caja`), cobro en efectivo o tarjeta, horneadas, anulación del día y corte de consulta (§7) |
 | Finanzas y analítica | Finanzas y Análisis: comparativos de sólo lectura de los dos negocios (Finanzas: hoy, periodo y total; Análisis: ventas, tickets, indicadores y productos más vendidos por negocio), sin ventas ni gastos propios | Flujos existentes conservados; validar límites en su guía | Finanzas y Análisis funcionales con métricas de caja (mapa de calor de venta en lugar de RevPASH) sobre los tickets de la caja |
@@ -114,7 +113,7 @@ Global consulta el inventario consolidado y opera únicamente sus propios almace
 
 Las recetas/versiones, subrecetas y variantes pertenecen a la oferta. Los ajustes de variante identifican componentes concretos. Consultar una receta no permite acceder al inventario de otra unidad. Las ventas y el consumo resuelven el origen de stock del negocio vendedor sin fallback a otros almacenes. Ese origen (`oferta_consumos`) se elige a mano en la receta, con `productos/editar`, para cada artículo que la receta activa, sus subrecetas o las variantes que agregan o sustituyen pueden descontar, entre almacenes activos del negocio donde el artículo está asociado. Sin él, la comanda se rechaza completa: la falta de **origen configurado** sigue bloqueando; la falta de **saldo** ya no (§16).
 
-Cada oferta declara un tipo de venta (`ofertas_producto.tipo_venta`): **preparado al momento** (receta o presentación, como copa de 150 ml o pasta) o **reventa** (una sola pieza o porción almacenada por unidad vendida, como una botella). El tipo es una regla de validación sobre composiciones que el motor ya entiende, no otro motor; su contrato está en §16.
+Cada oferta declara un tipo de venta (`ofertas_producto.tipo_venta`): **preparado al momento** (su receta, como copa de 150 ml o pasta) o **reventa** (una sola pieza o porción almacenada por unidad vendida, como una botella). El tipo es una regla de validación sobre composiciones que el motor ya entiende, no otro motor; su contrato está en §16.
 
 El DML preserva el menú original de Restaurante: 112 productos y sus 112 ofertas, IDs y relaciones, 15 categorías, 3 cartas, 4 áreas de producción y disponibilidad/orden/precios/descripciones originales. Las 13 imágenes propias están versionadas y se sirven desde los assets de aplicación; el fallback de categoría continúa disponible. Los productos y ofertas sintéticos (IDs desde 1000, sin prefijos visibles) son adiciones independientes para escenarios de prueba y no alteran esos 112 registros. Panadería usa una oferta sintética propia en desarrollo, no una copia del menú real.
 
@@ -209,7 +208,7 @@ Antes de trabajar, leer este documento y `CLAUDE.md`, identificar ámbito/propie
 
 Toda función nueva se integra con identidad, autorización, propiedad y visuales existentes. No crear autenticación, stock, oferta, tickets o UI paralelos. Cambios arquitectónicos requieren decisión justificada aquí y actualización de referencias técnicas. Separar correcciones de defectos, mejoras de lo existente y funcionalidades nuevas en el [backlog](backlog.md). Un defecto crítico no se difiere como UX.
 
-El [contrato de transferencias M0.5-B](modulos/transferencias.md) implementa solicitud, autorización, envío, recepción total/parcial, diferencias, rechazo y retorno: tránsito no es saldo disponible del destino ni ingreso/gasto. Una pérdida sin retorno ni recepción permanece como incidencia trazable; no se inventa una compensación. Producción, catering, integración de presentaciones a la caja y devoluciones comerciales posteriores a la anulación del día (§7) siguen pendientes hasta que se implementen y prueben expresamente.
+El [contrato de transferencias M0.5-B](modulos/transferencias.md) implementa solicitud, autorización, envío, recepción total/parcial, diferencias, rechazo y retorno: tránsito no es saldo disponible del destino ni ingreso/gasto. Una pérdida sin retorno ni recepción permanece como incidencia trazable; no se inventa una compensación. Producción, catering y devoluciones comerciales posteriores a la anulación del día (§7) siguen pendientes hasta que se implementen y prueben expresamente.
 
 ## 14. Documentación vigente
 
@@ -234,7 +233,8 @@ local después de A4](modulos/catalogo-comercial.md) y en [Pruebas A4](desarroll
 
 ## 16. M2: arquitectura unificada de artículos
 
-M2 unifica la resolución de artículos y presentaciones. Las decisiones comerciales
+M2 unifica la resolución de artículos. Las presentaciones que introdujo se
+retiraron en §19: la composición vendible es la receta única de cada platillo. Las decisiones comerciales
 de publicación Global anteriores a A4 son históricas; el contrato local vigente
 se describe en §15.
 
@@ -251,9 +251,9 @@ se describe en §15.
 | subrecetas, subreceta_ingredientes; Subreceta | Preparaciones privadas, desglose de un nivel | Asociación explícita a identidad operativa; nueva elaboración mediante versiones de artículos, sin deducir identidad por nombre |
 | recetas_casa, receta_casa_versiones/componentes, receta_origen_casa | Estándares comerciales históricos | Preservar tablas, vínculos y triggers; las recetas operativas materializadas siguen siendo locales y versionables |
 | producto_variantes, variante_ajustes; Variantes, editor JS, POS | Grupos, selección, precio, DTO ingrediente/subreceta | Reutilizar opciones/IDs; adaptar componentes a artículos. Separar permisos de precio y composición; ajustes de servicio no reescriben producción |
-| oferta_consumos; AlmacenesConsumo, ConsumoOferta | Almacén explícito por oferta/artículo y negocio | Reutilizar los mismos orígenes físicos al resolver presentaciones; sin fallback |
+| oferta_consumos; AlmacenesConsumo, ConsumoOferta | Almacén explícito por oferta/artículo y negocio | Reutilizar los mismos orígenes físicos al resolver la receta; sin fallback en la venta. El mapeo se escribe al guardar: un artículo activo en un único almacén se asigna solo al guardar orígenes; con varios o ninguno decide una persona, que puede elegir cualquier almacén activo del negocio y, con aviso y permiso de edición de Almacenes, asociar el artículo en el mismo guardado |
 | Comercial, ticket_items, KDS, impresión, HistorialTickets | Snapshot comercial, receta, variantes y costo | Congelar resolución ejecutada; movimiento y snapshot en la transacción actual; compensar ledger original |
-| Finance/DiagnosticoFinanciero, Analytics, Inventario, PDF | Hechos históricos y proyección comercial | No recalcular históricos con recetas nuevas; presentación conserva identidad comercial y precio autorizado |
+| Finance/DiagnosticoFinanciero, Analytics, Inventario, PDF | Hechos históricos y proyección comercial | No recalcular históricos con recetas nuevas; la venta conserva identidad comercial y precio de la oferta |
 | AdminMenu/AdminRecetas/AdminAlmacenes; views/admin y rutas public/index.php | Formularios y navegación vigentes | Mantener operaciones locales de menú y artículos; no crear catálogo o escritor comercial Global |
 | scripts/tests/run-{menu,recetas-casa,estandares,almacenes,restaurante}*, suites PHP/JS | Contratos de regresión | Preservar aserciones, añadir bases desechables y casos M2; separar fallos previos documentados |
 
@@ -271,17 +271,17 @@ desglosa, una versión concreta de su elaboración. Una versión publicada no se
 actualiza ni elimina; una modificación crea otra. Las referencias a versiones
 previas se conservan incluso al publicar una nueva. Publicar no produce stock.
 
-Las presentaciones dependen de una oferta. Su versión describe uno o varios
-artículos operativos y la modalidad explícita de cada uno: `almacenado` detiene el
-desglose, `desglosar` exige receta fijada. La etapa distingue elaboración y servicio.
+La receta de una oferta (`recetas`/`receta_componentes`, una versión activa) describe
+uno o varios artículos operativos y la modalidad de cada uno: `almacenado` detiene el
+desglose, `desglosar` exige elaboración fijada (`receta_componentes_articulos`).
 Desde M3 (§16) un vino se guarda como un solo artículo en `ml` con
 `contenido_pieza` (750 para una botella): la botella de reventa descuenta 750 ml y
-la copa 150 ml del mismo saldo. Los artículos «botella sellada» y «vino abierto»
+la copa 150 ml del mismo saldo; copa y botella son productos distintos, cada uno
+con su receta. Los artículos «botella sellada» y «vino abierto»
 que ya existan con historial se conservan como historia; no se edita su unidad.
 Rol de canela almacenado consume piezas, y croissant con crema consume pieza más
-complemento. M2.5 registrará producción, lotes y valorización; M3 integrará al POS
-Panadería las presentaciones (la caja de mostrador ya vende piezas de vitrina,
-§7). M2 no habilita ninguno de esos motores.
+complemento. M2.5 registrará producción, lotes y valorización (la caja de mostrador
+de Panadería ya vende piezas de vitrina, §7). M2 no habilita ese motor.
 
 ```mermaid
 erDiagram
@@ -290,17 +290,17 @@ erDiagram
     articulo_recetas ||--|{ articulo_receta_componentes : version_inmutable
     ingredientes ||--o{ articulo_receta_componentes : componente
     productos ||--o{ ofertas_producto : identidad_comercial
-    ofertas_producto ||--o{ oferta_presentaciones : condiciones_de_venta
-    oferta_presentaciones ||--o{ presentacion_versiones : configuracion
-    presentacion_versiones ||--|{ presentacion_componentes : composicion
-    ingredientes ||--o{ presentacion_componentes : articulo
+    ofertas_producto ||--o{ recetas : version_activa_unica
+    recetas ||--|{ receta_componentes : composicion
+    ingredientes ||--o{ receta_componentes : articulo
+    receta_componentes ||--o| receta_componentes_articulos : elaboracion_fijada
     ingredientes ||--o{ almacen_articulos : saldo_fisico
     ofertas_producto ||--o{ oferta_consumos : origen_explicito
 ```
 
 ### Resolución, variantes y costos
 
-El resolvedor prepara datos sin movimientos: negocio, oferta/presentación, versión,
+El resolvedor prepara datos sin movimientos: negocio, oferta y su receta, versión,
 opciones y ajustes, cantidades/unidades, etapa, ruta de versiones y orígenes. Valida
 actividad, pertenencia local o Global, dimensiones, rendimiento positivo, ciclos
 por artículo (también indirectos), profundidad máxima y presupuesto de componentes.
@@ -309,7 +309,7 @@ a masa/volumen. Rechaza un resultado menor que la precisión física admitida.
 
 ```mermaid
 flowchart LR
-    A[Oferta y presentación autorizadas] --> B[Versiones y opciones seleccionadas]
+    A[Oferta y receta autorizadas] --> B[Versiones y opciones seleccionadas]
     B --> C[Ajustes de servicio permitidos]
     C --> D{Modalidad del componente}
     D -->|almacenado| E[Artículo físico y origen propio]
@@ -339,7 +339,7 @@ solo resuelve esa previsión y no valoriza movimientos de transformación.
    Una coincidencia de nombre nunca basta; asociaciones ambiguas quedan pendientes.
 4. Mantener los 112 productos, imágenes, precios/categorías/cartas, publicaciones,
    tickets, snapshots, membresías y el ledger sin UPDATE de normalización histórica.
-5. Nuevos flujos escriben versiones de artículos/presentaciones. Los lectores
+5. Nuevos flujos escriben versiones de artículos y de recetas. Los lectores
    existentes entran mediante adaptadores al mismo contrato de resolución.
 6. Un adaptador legado solo puede retirarse cuando no quedan escritores ni ventas
    nuevas dependientes, todas las referencias tienen correspondencia verificada y
@@ -349,8 +349,8 @@ solo resuelve esa previsión y no valoriza movimientos de transformación.
    transaccional: recuperación es restaurar respaldo en otro destino verificado,
    nunca ejecutar un down que pierda versiones o movimientos.
 
-Este contrato se implementa mediante `Articulos`, `ResolucionArticulos` y
-`PresentacionesOferta`. El cierre, las pruebas y las limitaciones verificadas se
+Este contrato se implementa mediante `Articulos`, `ResolucionArticulos`,
+`RecetasOferta` y `ConsumoOferta`. El cierre, las pruebas y las limitaciones verificadas se
 registran en [Pruebas](desarrollo/pruebas.md#cierre-m2).
 
 ### Persistencia final y transición M2
@@ -363,13 +363,9 @@ elaborar no selecciona automáticamente una receta ni un modo de consumo.
 cada componente apunta a una versión concreta local o Global. Global no puede
 referenciar una receta privada. Los triggers impiden mutar versiones publicadas.
 
-`oferta_presentaciones` conserva la unicidad comercial producto/negocio;
-`presentacion_versiones/componentes` permiten botella, copa o montajes mixtos.
-`presentacion_estandares` y su configuración permanecen como historia de
-publicaciones anteriores. Los flujos vigentes leen la versión local válida de la
-presentación y no consultan esa tabla para autorizar ventas. Precio y composición
-se editan con permisos locales; no existen publicación oficial ni políticas
-comerciales Global.
+Precio (Menú) y receta (Artículos y preparaciones) se editan con permisos locales;
+no existen publicación oficial ni políticas comerciales Global. Las tablas de
+presentaciones se retiraron del esquema (§19).
 
 `articulo_correspondencias` enlaza preparaciones antiguas mediante selección
 manual de IDs; congela su edición anterior. `receta_componentes_articulos` y
@@ -401,20 +397,16 @@ original, fixtures o inserciones SQL) queda pendiente de revisión. El panel exi
 elegir el tipo al crear una oferta y la guarda como `confirmado`. Mientras una
 oferta esté en `sugerido`, se vende y se edita con su comportamiento actual.
 
-Una oferta de **reventa confirmada** cumple, en el modo de composición que ya usa:
+Una oferta de **reventa confirmada** cumple:
 
-- Presentaciones: cada versión publicada tiene exactamente un componente
-  `almacenado`, etapa `servicio`.
-- Receta legada: la versión activa tiene exactamente un componente de artículo,
+- Receta: la versión activa tiene exactamente un componente de artículo,
   sin preparación anterior ni elaboración fijada.
 - Variantes: sólo de precio; se rechazan ajustes que agreguen, quiten o
   sustituyan artículos.
 
 Confirmar una oferta como reventa valida su composición vigente y sus variantes;
-si no cumplen, se rechaza sin cambios. El editor de reventa (artículo + cantidad
-por unidad vendida) respeta el modo actual: con receta legada publica una versión
-de receta de un componente; con presentaciones o sin composición publica una
-presentación. El POS de los 112 productos originales no cambia de modo.
+si no cumplen, se rechaza sin cambios. El editor de reventa es el de la receta
+(artículo + cantidad por unidad vendida) y publica una versión de un componente.
 
 «Ingrediente» no es una columna: es la capacidad `componente` de
 `articulo_configuraciones`, presentada como «Se usa como ingrediente». Un mismo
@@ -436,7 +428,7 @@ El sugeridor (`Services\Menu\TipoVenta::sugerir`, migración
 `m3-tipo-venta.sql`) sólo toca ofertas en `sugerido`: propone *reventa* si la
 composición vigente es un solo componente `almacenado` en `pza` con cantidad 1 y
 la oferta no tiene ajustes de variantes sobre artículos; en cualquier otro caso,
-*preparado*. Nunca cambia precio, receta, presentación ni disponibilidad.
+*preparado*. Nunca cambia precio, receta ni disponibilidad.
 
 ### Faltantes y conciliación de origen (Fase 2)
 
@@ -445,7 +437,7 @@ la oferta no tiene ajustes de variantes sobre artículos; en cualquier otro caso
 se inserta en `faltantes_inventario` (origen `venta`, estado `pendiente`) en la
 misma transacción que el ticket. Una venta no lanza `SALDO_INSUFICIENTE` ni
 `PRODUCCION_PENDIENTE`; los artículos «Se elabora antes de vender» siguen el mismo
-flujo, y activar una presentación tampoco exige existencias terminadas. La falta de
+flujo, y guardar una receta tampoco exige existencias terminadas. La falta de
 origen configurado, un almacén o asociación inactivos y los IDs ajenos siguen
 rechazando la comanda completa.
 
@@ -453,7 +445,7 @@ rechazando la comanda completa.
 `almacen_id` y `articulo_id`, y el resultado de la operación de venta guarda la
 parte faltante; un replay devuelve ese resultado sin descontar ni crear otro
 faltante. El snapshot `ticket_item_resoluciones` sigue inmutable y no se reescribe:
-en la ruta de presentaciones se congela antes de comparar con el saldo, por lo que
+se congela antes de comparar con el saldo, por lo que
 la parte faltante se congela en la operación y en la tabla de faltantes.
 
 **Aviso.** Cada faltante crea o actualiza un aviso de `buzon_notificaciones`
@@ -640,10 +632,94 @@ Reglas de navegación y resultado:
 
 ### «Dónde se usa»
 
-`Articulos::dondeSeUsa()` lee sólo composición **vigente**: última versión publicada
-de cada presentación, receta activa de la oferta cuando no tiene presentaciones,
-última elaboración publicada, preparaciones anteriores activas y ajustes de variantes.
+`Articulos::dondeSeUsa()` lee sólo composición **vigente**: receta activa de la
+oferta, última elaboración publicada, preparaciones anteriores activas y ajustes de variantes.
 Cada producto lleva su tipo de venta. En Global la lectura es consolidada de
 Restaurante y Panadería, con el negocio rotulado, bajo la regla de §3: consulta, nunca
 escritura; el enlace a la receta sólo aparece si la persona tiene acceso en ese
 negocio. El historial de versiones sigue en la consulta de versiones del artículo.
+
+## 19. Retiro de presentaciones: una receta por platillo
+
+Decisión de negocio del 22 de noviembre de 2026: las presentaciones de producto
+(varias composiciones y precios dentro de una misma oferta, p. ej. «Copa» y
+«Botella») no forman parte de la versión final. Se retira toda su lógica y el flujo
+vuelve al tradicional: **un platillo tiene una sola receta**, versionada, que el POS
+consume al vender. Lo que antes eran presentaciones de un producto se modela como
+productos distintos (cada uno con su receta y su precio) o como variantes.
+
+**Contrato vigente.**
+
+- Un único editor: `/admin/recetas/editar` (y `/admin/panaderia/recetas/editar`), con
+  `RecetasOferta` como escritor. Un platillo sin receta abre ese mismo editor; ya no
+  existe `/menu/presentaciones` ni `Services\Menu\PresentacionesOferta`.
+- El editor admite las preparaciones de Artículos y preparaciones. La modalidad no se
+  captura: al **añadir** un artículo, `Articulos::derivarComponente()` la decide
+  igual que en las elaboraciones (una preparación con receta publicada se desglosa
+  con su versión más reciente; «Se elabora antes de vender» y almacenable se descuenta
+  de existencias). Un componente que ya estaba en la receta conserva su elaboración
+  fijada o su consumo de existencias al guardar otra versión.
+- Los rechazos de negocio de `RecetasOferta::guardar()` (reventa, versión ajena)
+  llegan al editor con su código y su mensaje, porque ya no hay otro editor.
+- POS, carta pública y PDF muestran una línea por oferta con su nombre y su precio;
+  `Comercial::enviarComanda()` ignora cualquier `presentacion_id` y el precio sale
+  siempre de la oferta más las variantes.
+- `ticket_item_resoluciones` conserva el snapshot inmutable de la venta, sin la
+  columna `presentacion_version_id`.
+- «Dónde se usa», el sugeridor de tipo de venta y la validación de reventa leen
+  sólo la receta activa.
+
+**Datos.** Se eliminan del esquema (`ddl.sql` y `m2-articulos.sql`)
+`oferta_presentaciones`, `presentacion_versiones`, `presentacion_componentes`,
+`presentacion_estandares`, sus triggers y la columna/FK
+`ticket_item_resoluciones.presentacion_version_id`. Es una excepción explícita a la
+regla de §16 («las tablas históricas no se eliminan»): los fixtures no cargaban
+presentaciones y no hay base de producción con ventas por presentación; las
+presentaciones creadas a mano en bases locales se descartan sin migrarlas. Una base
+local que las tenga se reinstala con el procedimiento único.
+
+**Límites conocidos.** El editor tradicional sólo ofrece como almacén de consumo los
+almacenes donde el artículo ya está dado de alta; asociar un artículo a otro almacén
+desde la receta (que permitía la pantalla retirada) no está disponible y se hace en
+Almacenes. Una receta heredada en «solo consulta» (varias versiones de una misma
+preparación o una preparación anterior vinculada) se conserva tal cual.
+
+## 20. Asociaciones automáticas y entrada con conciliación
+
+Decisiones de negocio del 22 de noviembre de 2026: un faltante se resuelve en una
+sola pantalla, y ni la asociación artículo↔almacén ni el almacén de consumo de cada
+ingrediente deben ser un proceso manual.
+
+**Entrada y conciliación en un paso.** `AdministracionAlmacenes::entradaYConciliar()`
+(`accion=entrada_conciliar`) registra la entrada en un almacén activo del negocio
+dueño del faltante y concilia lo pendiente desde él dentro de una transacción
+coordinadora: el motor y `Faltantes::conciliar()` corren en savepoints y cualquier
+`ok=false` revierte ambos. La cantidad debe cubrir lo pendiente (el resto queda como
+existencia); el reparto, la versión, el estado y las transferencias de regularización
+siguen las reglas de §16. Cada parte conserva su idempotencia con claves derivadas
+(`clave-e`, `clave-c`), así que un reenvío no duplica nada. Las transferencias entre
+almacenes para cubrir un faltante siguen siendo la regularización existente.
+
+**Asociación artículo↔almacén.**
+
+- `Almacenes::operar('entrada')` crea la asociación que falta (mínimo 0, sin saldo)
+  en un almacén que el actor edita, igual que la recepción de transferencias. No
+  aplica a ventas, cancelaciones ni horneadas, y una asociación desactivada no se
+  reactiva (`ASOCIACION_INACTIVA`).
+- `areas_produccion.almacen_consumo_id` (FK a `almacenes`, `ON DELETE SET NULL`; el
+  mismo negocio lo valida `AlmacenesConsumo::fijarPorArea()` con `inventario/editar`)
+  es el almacén de consumo predeterminado del área. `AlmacenesConsumo::completar()`
+  corre al guardar receta (`RecetasOferta`), variantes y la ficha del producto, y al
+  fijar el almacén del área (para sus ofertas). Para cada artículo requerido sin
+  origen vigente usa ese almacén y crea la asociación si falta; sin él, el único
+  almacén donde ya está. Nunca pisa una elección vigente ni reactiva una asociación
+  desactivada. La venta sigue sin fallback: sin origen, `ConsumoOferta` rechaza.
+- Crear una asociación automática no exige `inventario/editar` a quien guarda la
+  receta: es consecuencia de una regla fijada por quien sí lo tiene, no mueve saldo y
+  queda visible en Almacenes. Es una ampliación deliberada de §16, donde asociar al
+  guardar orígenes exigía ese permiso.
+
+**Datos.** Columna y FK en `ddl.sql`; `m7-almacen-por-area.sql` las añade de forma
+idempotente a una base existente. Los fixtures no fijan almacenes de área, así que
+las suites previas conservan su comportamiento salvo la asignación por almacén único.
+Prueba: `scripts/tests/run-almacen-area.php`.

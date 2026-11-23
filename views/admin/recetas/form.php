@@ -30,8 +30,6 @@
         )), 0, 1);
     }
 
-    $referenciasActuales=array_map('intval',array_column(array_filter($componentes,static fn($h)=>$h['tipo']==='ingrediente'),'ref_id'));
-    $ingredientes=array_filter(is_array($ingredientes)?$ingredientes:iterator_to_array($ingredientes),static fn($i)=>!in_array((int)$i->id,$preparacionesVersionadas??[],true)||in_array((int)$i->id,$referenciasActuales,true));
     // Catálogo de opciones para el buscador de componentes (ingredientes + subrecetas).
     $opciones = [];
     foreach ($ingredientes as $ing) {
@@ -62,7 +60,8 @@
         <div class="admin-page__intro">
             <span class="admin-page__eyebrow">Recetas</span>
             <h2 class="admin-page__title"><?php echo htmlspecialchars($prod->nombre ?? 'Receta'); ?></h2>
-            <p class="admin-page__subtitle">Lo que se descuenta del inventario cada vez que se vende una unidad de este platillo.</p>
+            <p class="admin-page__subtitle">Lo que se descuenta del inventario cada vez que se vende una unidad de este producto.</p>
+            <p class="admin-page__subtitle">Cada producto tiene una sola receta. Al añadir una preparación de «Artículos y preparaciones», se descuenta con su elaboración publicada más reciente; si está marcada «Se elabora antes de vender» y tiene existencias, se descuenta de ellas. Lo que ya está en la receta conserva su elaboración.</p>
         </div>
         <a class="admin-btn admin-btn--secondary admin-back-button" href="<?php echo htmlspecialchars($volverUrl, ENT_QUOTES, 'UTF-8'); ?>">
             <svg class="admin-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg>
@@ -71,11 +70,9 @@
     </header>
 
     <?php include __DIR__ . '/../partials/alertas.php'; ?>
-    <p class="admin-field__hint">Este editor conserva las recetas anteriores. Las preparaciones versionadas y sus modalidades de consumo se configuran en Presentaciones. Las recetas existentes no se convierten automáticamente.</p>
-    <?php if($prod && \Classes\Auth::puede('menu','ver',$recetasContexto)): ?><p><a class="admin-btn admin-btn--secondary" href="<?= htmlspecialchars($recetaMenuBase.'/presentaciones?'.http_build_query(['id'=>(int)$prod->id,'volver'=>$recetasBase.'/editar?id='.(int)$prod->id]),ENT_QUOTES,'UTF-8') ?>">Configurar presentaciones</a></p><?php endif; ?>
 
-    <?php if(!empty($configuracionComposicion['referencias'])): ?><section class="admin-panel admin-card"><h3>Elaboraciones fijadas en la receta vigente</h3><p><?= !empty($configuracionComposicion['edicionCompatible'])?'Las cantidades se editan conservando estas versiones.':'Estas versiones se conservan en consulta.' ?> Para añadir una preparación o elegir otra modalidad, configura una presentación.</p><ul><?php foreach($configuracionComposicion['referencias'] as $r): ?><li><?= htmlspecialchars($r['nombre'].' · Versión '.$r['version'].' · '.($r['contexto']==='global'?'Global':ucfirst($r['contexto'])),ENT_QUOTES,'UTF-8') ?> · Preparar usando su elaboración</li><?php endforeach; ?></ul></section><?php endif; ?>
-    <?php if(empty($configuracionComposicion['edicionCompatible'])): ?><p role="status">Solo consulta: <?= htmlspecialchars($configuracionComposicion['motivoConsulta'],ENT_QUOTES,'UTF-8') ?>. No se modificará desde el editor anterior.</p><?php endif; ?>
+    <?php if(!empty($configuracionComposicion['referencias'])): ?><section class="admin-panel admin-card"><h3>Elaboraciones fijadas en la receta vigente</h3><p><?= !empty($configuracionComposicion['edicionCompatible'])?'Las cantidades se editan conservando estas versiones.':'Estas versiones se conservan en consulta.' ?></p><ul><?php foreach($configuracionComposicion['referencias'] as $r): ?><li><?= htmlspecialchars($r['nombre'].' · Versión '.$r['version'].' · '.($r['contexto']==='global'?'Global':ucfirst($r['contexto'])),ENT_QUOTES,'UTF-8') ?> · Preparar usando su elaboración</li><?php endforeach; ?></ul></section><?php endif; ?>
+    <?php if(empty($configuracionComposicion['edicionCompatible'])): ?><p class="admin-recipe__aviso" role="status">Solo consulta: <?= htmlspecialchars($configuracionComposicion['motivoConsulta'],ENT_QUOTES,'UTF-8') ?>. Se conserva tal cual para no perder esas versiones.</p><?php endif; ?>
     <?php if ($prod) : ?>
         <?php
             // Los datos del platillo van en solo lectura: se editan en Gestión
@@ -98,8 +95,8 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <?php if (\Classes\Auth::puede('menu', 'ver')) : ?>
-                    <a class="admin-btn admin-btn--secondary admin-btn--small" href="/admin/menu/variantes?id=<?php echo (int) $prod->id; ?>">Variantes</a>
+                <?php if (\Classes\Auth::puede('menu', 'ver', $recetasContexto)) : ?>
+                    <a class="admin-btn admin-btn--secondary admin-btn--small" href="<?php echo htmlspecialchars($recetaMenuBase . '/variantes?id=' . (int) $prod->id, ENT_QUOTES, 'UTF-8'); ?>">Variantes</a>
                 <?php endif; ?>
                 <?php if (\Classes\Auth::puede('menu','ver',$recetasContexto)): ?><a class="admin-btn admin-btn--secondary admin-btn--small" href="<?= htmlspecialchars($recetaMenuBase.'/edit?id='.(int)$prod->id,ENT_QUOTES,'UTF-8') ?>">
                     Datos del producto
@@ -219,7 +216,7 @@
                 <div>
                     <span class="admin-recipe__eyebrow">Inventario</span>
                     <h3>¿De dónde sale cada ingrediente?</h3>
-                    <p>Incluye los ingredientes de la receta, de sus subrecetas y los que agregan o cambian sus <a href="/admin/menu/variantes?id=<?php echo (int) $prod->id; ?>">variantes</a>. Al vender se descuenta del almacén elegido.</p>
+                    <p>Incluye los ingredientes de la receta, de sus subrecetas y los que agregan o cambian sus <a href="<?php echo htmlspecialchars($recetaMenuBase . '/variantes?id=' . (int) $prod->id, ENT_QUOTES, 'UTF-8'); ?>">variantes</a>. Al vender se descuenta del almacén elegido.</p>
                     <?php if ($pendientesAlmacen > 0) : ?>
                         <p class="admin-recipe__aviso" role="status"><?php echo $pendientesAlmacen === 1 ? 'Falta 1 ingrediente' : 'Faltan ' . $pendientesAlmacen . ' ingredientes'; ?> por asignar: mientras tanto el POS no puede vender este platillo.</p>
                     <?php endif; ?>
@@ -234,7 +231,7 @@
                             <td><label for="<?php echo $campo; ?>"><strong><?php echo htmlspecialchars($fila['nombre']); ?></strong></label> <span class="admin-table__cell-sub"><?php echo htmlspecialchars($fila['unidad']); ?></span></td>
                             <td>
                                 <?php if ($fila['opciones'] === []) : ?>
-                                    <span class="admin-table__cell-sub">No está en ningún almacén activo. <a href="/admin/almacenes">Asócialo en Almacenes</a>.</span>
+                                    <span class="admin-table__cell-sub">No está en ningún almacén activo. Se asigna automáticamente cuando el área del producto tiene almacén de consumo<?php if (\Classes\Auth::puede('inventario', 'ver', $recetasContexto)) : ?> (<a href="<?php echo htmlspecialchars(($recetasContexto === 'restaurante' ? '/admin' : '/admin/' . $recetasContexto) . '/almacenes?vista=almacenes', ENT_QUOTES, 'UTF-8'); ?>">configúralo al final de «Almacenes físicos»</a>)<?php endif; ?>.</span>
                                 <?php else : ?>
                                     <select id="<?php echo $campo; ?>" name="almacen[<?php echo (int) $fila['articulo_id']; ?>]" required>
                                         <option value="" <?php echo $fila['almacen_id'] === null ? 'selected' : ''; ?>>Elige un almacén</option>

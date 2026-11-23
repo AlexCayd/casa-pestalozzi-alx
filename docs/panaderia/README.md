@@ -10,7 +10,7 @@ y cobra sin mesas, descuenta piezas de vitrina, registra horneadas, anula
 cobros del día y da el corte; «Vitrina de la caja» define en Menú las opciones
 y la pieza de cada pan. Finanzas, Análisis de datos y el Asistente IA leen sus
 tickets ([Finanzas](../modulos/finanzas.md), [analíticas](../../database/ANALITICAS.md)).
-Producción física y la integración de presentaciones a la caja siguen pendientes.
+La producción física sigue pendiente.
 
 - [Catálogo comercial y Menú](../modulos/catalogo-comercial.md).
 - [Landing pública `/panaderia`](landing.md): vitrina, temporada, encargos y las tres capas (panadería, restaurante y marca).

@@ -670,12 +670,8 @@ class AdminMenuController
 
         $ctx=ContextoNegocio::slug();$base=AdministracionMenu::base();$retorno=\Services\Security\RetornoAdministrativo::autorizado($_GET['volver']??null,$ctx);
         $composicion=\Services\Menu\ComposicionComercial::consultar($ctx,(int)$platillo->id);
-        if($composicion['url']){
-            $u=parse_url($retorno??'');parse_str($u['query']??'',$q);
-            if($composicion['modo']==='presentaciones'&&($u['path']??'')===$base.'/presentaciones'&&(int)($q['id']??0)===(int)$platillo->id)$composicion['url']=$retorno;
-            else $composicion['url']=\Services\Menu\ComposicionComercial::conRetorno($composicion['url'],$ctx,$base.'/variantes?'.http_build_query(array_filter(['id'=>(int)$platillo->id,'volver'=>$retorno])));
-        }
-        if($editor!==null)$editor['url_presentaciones']=$composicion['url'];
+        if($composicion['url'])$composicion['url']=\Services\Menu\ComposicionComercial::conRetorno($composicion['url'],$ctx,$base.'/variantes?'.http_build_query(array_filter(['id'=>(int)$platillo->id,'volver'=>$retorno])));
+        if($editor!==null)$editor['url_receta']=$composicion['url'];
         self::render('menu/variantes', [
             'title' => 'Variantes · ' . $platillo->nombre,
             'topbarSection' => 'Menú',

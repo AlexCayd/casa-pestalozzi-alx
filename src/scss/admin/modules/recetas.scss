@@ -416,22 +416,134 @@
 .m2-componente { border: 1px solid var(--admin-border); border-radius: 12px; padding: 1.25rem; margin: 1rem 0; min-width: 0; }
 .m2-componente legend { padding: 0 .5rem; font-weight: 600; }
 .m2-componente .admin-form-grid { align-items: start; }
+// Ingrediente usado: una sola línea (ingrediente, cantidad con su unidad, merma opcional, quitar).
+.m2-articulo .m2-componente { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem) auto; align-items: end; gap: 12px 20px; border-width: 0 0 1px; border-radius: 0; padding: 12px 0; margin: 0; }
+.m2-articulo .m2-componente:has(.m2-componente__merma) { grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem) minmax(6rem, 8rem) auto; }
+.m2-articulo .m2-componente > .m2-componente__quitar { min-height: 44px; }
+// El botón de agregar se aparta de la línea de la última fila.
+.m2-articulo [data-m2-agregar] { margin-top: 20px; margin-bottom: 4px; }
+// Campo que la validación cliente marcó: borde de peligro (no solo color: el aviso dice cuál falta).
+.m2-articulo input[aria-invalid="true"],
+.m2-articulo select[aria-invalid="true"],
+.m2-articulo .admin-select__trigger[aria-invalid="true"] { border-color: var(--admin-danger); box-shadow: inset 0 0 0 1px var(--admin-danger); }
+.m2-cantidad { display: flex; align-items: center; gap: 8px; }
+.m2-cantidad input { flex: 1 1 auto; min-width: 0; }
+.m2-cantidad__unidad { flex: 0 0 auto; min-width: 2ch; color: var(--admin-muted); font-family: var(--admin-font-mono); font-size: .8125rem; }
+.m2-cantidad__unidad:empty { display: none; }
 .m2-capacidad { display: flex; gap: .65rem; align-items: center; padding: .75rem 0; }
 .m2-capacidad input { flex: 0 0 auto; width: 1.15rem; height: 1.15rem; }
 .m2-capacidad small { display: block; }
 .m2-articulo .admin-actions { margin-top: 1rem; flex-wrap: wrap; }
+.m2-guardar { gap: 12px; }
+.m2-guardar .admin-btn { min-height: 44px; }
+.m2-guardar + .admin-field__hint { margin-top: 8px; }
+// alertas.php comparte marcado con Menú, pero menu.scss no se carga aquí: sin esto
+// el éxito y los errores de guardado salían como texto suelto. Roles de estado del panel.
+.m2-articulo .admin-menu__flash,
+.m2-articulo .admin-menu__alert { margin-bottom: 16px; padding: 14px 16px; border: 1px solid; border-radius: var(--admin-radius-sm); font-size: 14px; line-height: 1.45; }
+.m2-articulo .admin-menu__flash--exito { border-color: var(--admin-success-border); background: var(--admin-success-bg); color: var(--admin-success-text); }
+.m2-articulo .admin-menu__flash--error,
+.m2-articulo .admin-menu__alert { border-color: var(--admin-danger-border); background: var(--admin-danger-bg); color: var(--admin-danger-text); }
+.m2-articulo .admin-menu__alert ul { margin: 8px 0 0 18px; }
 .m2-articulo .admin-panel + .admin-panel { margin-top: 1.5rem; }
 .m2-articulo .admin-field { min-width: 0; }
 .m2-articulo select, .m2-articulo input { max-width: 100%; }
 .m2-articulo .admin-table-wrap { overflow-x: auto; }
 .m2-articulo .admin-page__title { overflow-wrap: anywhere; }
 .m2-articulo :focus-visible { outline: 2px solid var(--admin-text); outline-offset: 3px; }
-@media (max-width: 640px) { .m2-articulo .admin-form-grid { grid-template-columns: minmax(0, 1fr); } .m2-componente { padding: 1rem; } }
+@media (max-width: 640px) {
+  .m2-articulo .admin-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .m2-articulo .m2-componente, .m2-articulo .m2-componente:has(.m2-componente__merma) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .m2-articulo .m2-componente__articulo { grid-column: 1 / -1; }
+  .m2-articulo .m2-componente > .m2-componente__quitar { grid-column: 1 / -1; }
+}
 
 // Catálogo persistente y ficha compacta: mismos tokens y controles administrativos.
 .m2-disclosure > summary { cursor: pointer; font-size: 1.125rem; font-weight: 700; min-height: 44px; display: list-item; align-content: center; }
 .m2-disclosure:not([open]) { padding-top: 12px; padding-bottom: 12px; }
 .m2-disclosure[open] > summary { margin-bottom: 12px; }
+
+// «Preparaciones anteriores por vincular»: cabecera con insignia y chevron, y un
+// cuerpo que se lee de izquierda a derecha (preparación -> artículo que representa).
+// Los <p> llevan prefijo .admin-body porque `.admin-body p` (margen 0, color tenue)
+// pesa más que una clase sola.
+.admin-body .m6-vincular > .m6-vincular__resumen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+
+  &::-webkit-details-marker { display: none; }
+  &::marker { content: none; }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-text);
+    outline-offset: 3px;
+    border-radius: var(--admin-radius-sm);
+  }
+}
+
+.admin-body .m6-vincular__titulo { min-width: 0; overflow-wrap: anywhere; }
+
+.admin-body .m6-vincular__chevron {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--admin-muted);
+  transition: transform var(--admin-t-fast) var(--admin-ease-out);
+}
+
+.admin-body .m6-vincular > .m6-vincular__resumen:hover .m6-vincular__chevron { color: var(--admin-text); }
+.admin-body .m6-vincular[open] .m6-vincular__chevron { transform: rotate(180deg); }
+
+.admin-body .m6-vincular p.m6-vincular__texto {
+  max-width: 68ch;
+  margin: 0 0 20px;
+  color: var(--admin-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-body .m6-vincular__par {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: end;
+}
+
+// La flecha ocupa la altura del campo para quedar a la altura de los selectores.
+.admin-body .m6-vincular__flecha {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--admin-muted);
+}
+
+.admin-body .m6-vincular__confirma {
+  margin-top: 16px;
+  min-height: 44px;
+  padding: 6px 0;
+  align-items: start;
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+
+  input { margin-top: 2px; accent-color: var(--admin-text); cursor: inherit; }
+}
+
+.admin-body .m6-vincular__acciones { margin-top: 12px; }
+.admin-body .m6-vincular__acciones .admin-btn { min-height: 44px; }
+.m2-fieldset:disabled .m6-vincular__confirma { cursor: default; }
+
+@media (max-width: 760px) {
+  .admin-body .m6-vincular__par { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .admin-body .m6-vincular__flecha { display: none; }
+  .admin-body .m6-vincular__acciones .admin-btn { width: 100%; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-body .m6-vincular__chevron { transition: none; }
+}
 .m2-capacidades { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 20px; }
 .m2-configuracion__lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin: 0; }
 .m2-configuracion__lista > div { min-width: 0; }
@@ -440,7 +552,6 @@
 .m2-articulo .m2-capacidad { min-height: 44px; padding: 6px 0; align-items: start; }
 .m2-articulo .m2-capacidad input { margin-top: 3px; }
 .m2-articulo .admin-panel + .admin-panel { margin-top: 16px; }
-.m2-articulo .m2-componente { padding: 12px 16px; margin: 12px 0; }
 .m2-articulo [data-m2-quitar] { min-height: 44px; }
 .m2-articulo__estado { margin: 8px 0 0; font-size: .875rem; color: var(--admin-muted); }
 // Alta de artículo: almacenes que lo manejarán, por negocio. Es opcional, así que va
@@ -1337,3 +1448,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+@media (max-width: 480px) {
+  .m2-articulo .admin-page__header .admin-actions { width: 100%; }
+}
+// Estado de borrador junto a «Guardar receta»: se vacía al revertir y entonces no ocupa lugar.
+.m2-guardar [data-m2-draft-status] { align-self: center; }
+.m2-guardar [data-m2-draft-status]:empty { display: none; }

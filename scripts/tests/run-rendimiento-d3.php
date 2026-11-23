@@ -65,7 +65,6 @@ try {
     $medidas=[]; $limites=[];
     $medidas['catalogo_pos'] = $bench('catálogo', $none, static function(): void {
         Model\Producto::catalogoPos();
-        Services\Menu\PresentacionesOferta::paraCartas(2);
     });
     try {
         $grupos=[['nombre'=>'D3 complemento','opciones'=>[['nombre'=>'D3 normal','precio_delta'=>'0.00','predeterminada'=>true,'activo'=>true,'ajustes'=>[]],['nombre'=>'D3 extra','precio_delta'=>'1.00','predeterminada'=>false,'activo'=>true,'ajustes'=>[['accion'=>'agregar','tipo'=>'ingrediente','ref_id'=>1001,'cantidad'=>'1.000']]]]]];

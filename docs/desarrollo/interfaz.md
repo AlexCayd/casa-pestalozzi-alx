@@ -17,7 +17,7 @@ capacidades enviados y muestran el error sin éxito simultáneo.
 
 El preview de variantes normaliza las cantidades DECIMAL recibidas como cadenas
 y obtiene el costo referencial efectivo del artículo según M2. Cero explícito y
-desconocido permanecen distintos. Los errores de artículos/presentaciones conservan
+desconocido permanecen distintos. Los errores de artículos y recetas conservan
 el layout y retorno contextual. Global no tiene identidad ni publicación comercial;
 sus artículos operativos no son productos de venta.
 
@@ -38,9 +38,10 @@ sin receta se presenta explícitamente. La navegación Global no presenta Produc
 de la casa y conserva Artículos, inventario, usuarios, transferencias y PDFs
 autorizados.
 
-Las recetas y presentaciones heredadas siguen consultables desde las rutas locales.
-Los editores de versiones preservan sus datos y no sustituyen publicaciones
-históricas ni convierten recetas a presentaciones automáticamente. El contrato y
+Las recetas heredadas siguen consultables desde las rutas locales. Los editores de
+versiones preservan sus datos y no sustituyen publicaciones históricas. Un platillo
+tiene una sola receta; la pantalla de Presentaciones se retiró
+([arquitectura §19](../arquitectura.md#19-retiro-de-presentaciones-una-receta-por-platillo)). El contrato y
 las comprobaciones de interfaz están en [Pruebas A4](pruebas.md#cierre-a4).
 
 
@@ -668,10 +669,10 @@ a entregas históricas.
 El catálogo y las fichas se comparten entre contextos. Reutilizan sidebar, topbar,
 temas, paneles, botones, formularios, tablas desplazables y selector del admin.
 No se sustituye el recetario existente de Restaurante. Los enlaces conectan
-Almacenes, artículos, recetas, presentaciones y variantes sin duplicar fichas por
+Almacenes, artículos, recetas y variantes sin duplicar fichas por
 negocio. Panadería informa que su configuración no habilita POS ni producción.
 
-El parcial `_articulo-componentes.php` sirve para elaboraciones y presentaciones;
+El parcial `_articulo-componentes.php` sirve para las elaboraciones de artículos;
 los índices de filas no se reutilizan después de quitar/agregar. Artículo/unidad
 se sincronizan y solo se ofrecen versiones del artículo seleccionado. El modo
 desde existencias deshabilita el selector nativo de versión, incluido su envío.
@@ -692,17 +693,15 @@ pantalla conservada de Recetas Restaurante. Se mantuvieron sus tokens y jerarqu�
 La clave técnica `productos` conserva sus permisos efectivos y se presenta como
 **Artículos y preparaciones** en sidebar, Inicio, encabezado y catálogo en Global,
 Restaurante y Panadería. La tarjeta reutiliza el icono `products` del sidebar.
-Menú conserva la responsabilidad comercial local por negocio. Presentaciones
-pertenece al módulo comercial local; las recetas anteriores siguen consultables
-desde sus rutas de negocio, sin convertir datos históricos automáticamente.
+Menú conserva la responsabilidad comercial local por negocio; la receta de cada
+platillo se edita en Recetas, sin convertir datos históricos automáticamente.
 
 El parámetro `volver` conserva el recorrido por URL, sin una navegación compartida
 en sesión. `RetornoAdministrativo` valida rutas exactas, contexto, permisos e IDs,
 limita longitud/profundidad y conserva filtros permitidos y anclas conocidas.
-Un retorno inválido se omite en favor del destino contextual habitual. El guardado
-de orígenes conserva oferta y presentación y emite un resultado aleatorio de un
-solo uso, vinculado a contexto/oferta/presentación con caducidad de diez minutos;
-no se consume desde otra pestaña que consulte una presentación distinta.
+Un retorno inválido se omite en favor del destino contextual habitual. El editor de
+receta acepta como retorno el Menú o las Recetas del ámbito activo, y guardar sus
+almacenes de consumo vuelve a ese retorno por PRG.
 
 El alta de identidad de artículo exige las mismas facultades que Almacenes. Sin
 ellas se explica la coordinación con una persona autorizada y se conserva la
@@ -719,11 +718,10 @@ y crea únicamente datos/perfiles de prueba; excluye la base activa.
 ## Composiciones y versiones UX-3
 
 La ficha comercial presenta una sola entrada de composición vigente, preparada por
-`ComposicionComercial`: anterior compatible, receta de la casa o Presentaciones.
-Se reutiliza el editor de componentes M2 y sus selectores, cantidades, modalidades,
-versiones y previsión; no se incorpora otro editor. Las recetas anteriores conservan
-lectura y escritura compatible, con sus referencias fijadas visibles. Las que no
-pueden representarse fielmente en ese contrato se muestran en consulta.
+`ComposicionComercial`: receta vigente o sin receta; ambas llevan al editor único
+de Recetas. Las recetas conservan lectura y escritura compatible, con sus
+referencias fijadas visibles. Las que no pueden representarse fielmente en ese
+contrato se muestran en consulta.
 
 La selección oficial usa `referencia` y carga la configuración canónica publicada;
 la revisión de cambios e impacto precede a la confirmación de publicación. Los
@@ -736,8 +734,8 @@ El historial de artículo utiliza una página de lectura y tablas compartidas,
 con comparación de versiones y enlaces a las referencias fijadas. Las capacidades
 heredadas se muestran según el estado efectivo del servicio; consultar no las
 materializa. Los detalles físicos se ocultan sin permiso de Inventario. Los
-retornos validados conservan versión, comparación, referencia oficial y presentación
-al entrar y salir de Variantes. Ver el [contrato de composiciones](../modulos/recetas.md#integracion-de-composiciones-ux-3).
+retornos validados conservan versión y comparación al entrar y salir de Variantes.
+Ver la [receta única por platillo](../modulos/recetas.md#receta-unica-por-platillo).
 
 
 ## Catálogo y ficha persistentes UX-4
@@ -770,9 +768,9 @@ creándose desde Nuevo artículo; Almacenes conserva asociaciones y hechos físi
 Al asociar desde una ficha se preselecciona su artículo, incluso fuera de la
 página del selector. El usuario todavía elige explícitamente el almacén propio.
 
-Los orígenes pendientes de Presentaciones enlazan a Almacenes con el artículo y
-el retorno a la presentación seleccionada. El enlace queda fuera del label del
-selector compartido para que pueda activarse con ratón y teclado. Variantes
+Los almacenes de consumo pendientes de la receta enlazan a Almacenes del ámbito
+activo. El enlace queda fuera del label del selector compartido para que pueda
+activarse con ratón y teclado. Variantes
 muestra al recargar el conteo del mismo servicio de orígenes, solo con permiso
 de Productos; no introduce otra validación ni habilita automáticamente la venta.
 

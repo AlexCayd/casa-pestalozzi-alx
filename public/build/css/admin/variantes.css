@@ -482,15 +482,31 @@
 .admin-body .admin-vopcion__atajos {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--admin-border-soft);
 }
 .admin-body .admin-vopcion__atajos .admin-btn {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 168px;
   min-height: 40px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+}
+.admin-body .admin-vopcion__atajos-rotulo {
+  margin-right: 4px;
+  color: var(--admin-muted);
+  font-family: var(--admin-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 .admin-body {
   /* ── Ajuste de receta ─────────────────────────────────────────── */
@@ -605,6 +621,23 @@
   font-family: var(--admin-font-mono) !important;
   font-variant-numeric: tabular-nums;
 }
+.admin-body .admin-vajuste__version {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.admin-body .admin-vajuste__version select {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 420px;
+}
+.admin-body .admin-vajuste__version-rotulo {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
 .admin-body .admin-vajuste__unidad {
   min-width: 2ch;
   color: var(--admin-muted);
@@ -645,6 +678,7 @@
   position: fixed;
   z-index: 300;
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   max-height: min(380px, 60vh);
   overflow: hidden;
   border: 1px solid var(--admin-border);
@@ -976,6 +1010,9 @@
   .admin-body .admin-vopcion__fila {
     grid-template-columns: 44px minmax(0, 1fr) 96px 44px;
     grid-template-areas: "base nombre precio borrar" "icono receta receta receta";
+  }
+  .admin-body .admin-vopcion__atajos .admin-btn {
+    flex: 1 1 100%;
   }
   .admin-body .admin-vopcion__icono {
     grid-area: icono;

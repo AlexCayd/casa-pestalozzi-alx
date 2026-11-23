@@ -436,3 +436,31 @@
     transform: translateY(14px) scale(0.985);
   }
 }
+
+// Avisos de resultado (admin.js · initAvisosEfimeros): a los 5 s pierden opacidad
+// y se pliegan para que el contenido de abajo suba sin saltos. El selector lleva
+// .admin-body porque cada módulo da su propio margen al aviso.
+.admin-body .admin-menu__flash.is-saliendo,
+.admin-body .admin-menu__alert.is-saliendo {
+  max-height: 0 !important;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    opacity 0.3s var(--admin-ease-out),
+    max-height 0.4s var(--admin-ease-out) 0.15s,
+    margin 0.4s var(--admin-ease-out) 0.15s,
+    padding 0.4s var(--admin-ease-out) 0.15s,
+    border-width 0.4s var(--admin-ease-out) 0.15s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-body .admin-menu__flash.is-saliendo,
+  .admin-body .admin-menu__alert.is-saliendo {
+    transition: none;
+  }
+}

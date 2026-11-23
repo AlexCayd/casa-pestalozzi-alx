@@ -248,7 +248,7 @@ $datosQA = array_merge($datosQA, array_filter(['vino' => $idArticulo('QA M3 Vino
 // POST JSON con la sesión del cliente (editor de variantes).
 $GLOBALS['__json'] = static function (ClienteM3 $c, string $p, array $d): array { $ref = new ReflectionProperty(ClienteInstalacion3E::class, 'curl'); $curl = $ref->getValue($c->c); curl_setopt_array($curl, [CURLOPT_URL => 'http://127.0.0.1:8094' . $p, CURLOPT_CUSTOMREQUEST => 'POST', CURLOPT_POSTFIELDS => json_encode($d), CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json']]); $raw = (string)curl_exec($curl); $sz = (int)curl_getinfo($curl, CURLINFO_HEADER_SIZE); return ['status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'json' => json_decode(substr($raw, $sz), true)]; };
 
-// ── Menú, presentaciones, orígenes y elaboración ───────────────────────
+// ── Menú, receta única, orígenes y elaboración ─────────────────────────
 $opcion = static function (string $body, string $nombre): string {
     $x = ClienteInstalacion3E::dom($body);
     foreach ($x->query('//select[@name="' . $nombre . '"]//option') as $o) if ($o->getAttribute('value') !== '') return $o->getAttribute('value');
@@ -262,25 +262,28 @@ $crearOferta = static function (ClienteM3 $c, string $nombre, ?string $tipo, str
     $r = $c->postCrudo('/admin/menu/create', $cuerpo($pares, ['nombre' => $nombre, 'descripcion' => 'Dato de prueba M3', 'precio' => $precio, 'categoria_id' => $opcion($pag['body'], 'categoria_id'), 'area_id' => $opcion($pag['body'], 'area_id'), 'activo' => '1', 'orden' => '0', 'tipo_venta' => $tipo]));
     return [$r, $idOferta($nombre), $alertas($r['body'])];
 };
-/** Publica una versión de presentación M2 (accion=publicar con confirmación). */
-$presentar = static function (ClienteM3 $c, int $oferta, string $clave, string $nombre, string $precio, array $comps, ?int $presentacion = null, string $activo = '1') use ($campos, $cuerpo, $alertas): array {
-    $url = '/admin/menu/presentaciones?id=' . $oferta . ($presentacion ? '&presentacion=' . $presentacion : '');
+/**
+ * Guarda la receta única del producto en el editor de Recetas (comp[] = "ingrediente:id").
+ * La modalidad no se envía: el servidor la deriva de cómo se obtiene el artículo.
+ * Devuelve [respuesta, id de la receta activa si se guardó una versión nueva, alertas].
+ */
+$recetar = static function (ClienteM3 $c, int $oferta, array $comps) use ($campos, $cuerpo, $alertas, $v): array {
+    $url = '/admin/recetas/editar?id=' . $oferta;
+    $antes = (int)($v('SELECT COALESCE(MAX(version),0) FROM recetas WHERE oferta_id=? AND unidad_id=2', [$oferta]) ?? 0);
     $pag = $c->get($url);
-    $pares = array_values(array_filter($campos($pag['body'], '//form[.//input[@name="presentacion_clave"]]'), static fn($p) => !str_starts_with($p[0], 'componentes[')));
-    $filas = [];
-    foreach ($comps as $i => $k) $filas[$i] = ['articulo_id' => $k[0], 'cantidad' => $k[1], 'unidad' => $k[2], 'modalidad' => $k[3], 'etapa' => 'servicio'] + (isset($k[4]) ? ['version_receta_id' => $k[4]] : []);
-    $r = $c->postCrudo($url, $cuerpo($pares, ['presentacion_clave' => $clave, 'nombre' => $nombre, 'precio' => $precio, 'activo' => $activo === '1' ? '1' : null, 'accion' => 'publicar', 'confirmar' => '1', 'componentes' => $filas]));
-    $id = preg_match('/[?&]presentacion=(\d+)/', $r['location'], $m) ? (int)$m[1] : 0;
-    return [$r, $id, $r['status'] === 303 ? '' : $alertas($r['body'])];
+    $pares = array_values(array_filter($campos($pag['body'], '//form[@data-recipe-builder]'), static fn($p) => !str_starts_with($p[0], 'comp')));
+    $r = $c->postCrudo($url, $cuerpo($pares, ['comp' => array_map(static fn($k) => 'ingrediente:' . $k[0], $comps), 'comp_cant' => array_map(static fn($k) => (string)$k[1], $comps)]));
+    $despues = (int)($v('SELECT COALESCE(MAX(version),0) FROM recetas WHERE oferta_id=? AND unidad_id=2', [$oferta]) ?? 0);
+    $id = $despues > $antes ? (int)($v('SELECT id FROM recetas WHERE oferta_id=? AND unidad_id=2 AND activo=1', [$oferta]) ?? 0) : 0;
+    return [$r, $id, $id ? '' : $alertas($r['body'])];
 };
-/** Orígenes de consumo de la oferta (accion=origenes): [articulo_id => almacen_id]. */
+/** Almacén de consumo por artículo en el formulario «¿De dónde sale cada ingrediente?»: [articulo_id => almacen_id]. */
 $origenes = static function (ClienteM3 $c, int $oferta, array $mapa) use ($campos, $cuerpo, $alertas): array {
-    $url = '/admin/menu/presentaciones?id=' . $oferta;
-    $pag = $c->get($url);
-    if (!ClienteInstalacion3E::dom($pag['body'])->query('//form[.//input[@name="accion" and @value="origenes"]]')->length) return [['status' => 0, 'body' => '', 'location' => ''], 'la página no ofrece orígenes (HTTP ' . $pag['status'] . ')'];
-    $pares = $campos($pag['body'], '//form[.//input[@name="accion" and @value="origenes"]]');
-    $sobre = []; foreach ($mapa as $art => $alm) $sobre['origenes[' . $art . ']'] = (string)$alm;
-    $r = $c->postCrudo($url, $cuerpo($pares, $sobre));
+    $pag = $c->get('/admin/recetas/editar?id=' . $oferta);
+    if (!ClienteInstalacion3E::dom($pag['body'])->query('//form[@id="almacenes"]')->length) return [['status' => 0, 'body' => '', 'location' => ''], 'la receta no ofrece almacenes (HTTP ' . $pag['status'] . ')'];
+    $pares = $campos($pag['body'], '//form[@id="almacenes"]');
+    $sobre = []; foreach ($mapa as $art => $alm) $sobre['almacen[' . $art . ']'] = (string)$alm;
+    $r = $c->postCrudo('/admin/recetas/almacenes?id=' . $oferta, $cuerpo($pares, $sobre));
     return [$r, $r['status'] === 303 ? '' : $alertas($r['body'])];
 };
 /** Elaboración propia M2 de un artículo: prever (huella) y publicar. */
@@ -295,22 +298,17 @@ $elaborar = static function (ClienteM3 $c, string $ctx, int $art, string $rend, 
     $r = $c->postCrudo($url, $cuerpo($pares2, ['rendimiento' => $rend, 'unidad' => $unidad, 'procedencia' => 'Elaboración propia', 'accion' => 'publicar', 'confirmar' => '1', 'componentes' => $filas]));
     return [$r, $r['status'] === 303 ? '' : ($alertas($r['body']) ?: $alertas($prev['body']))];
 };
-/**
- * Flujo de la interfaz: con «Habilitar» la versión exige orígenes, y los orígenes sólo
- * se ofrecen para artículos de versiones ya publicadas. Por eso se publica
- * deshabilitada, se eligen orígenes y se publica de nuevo habilitada.
- */
-$presentarCompleta = static function (ClienteM3 $c, int $oferta, string $clave, string $nombre, string $precio, array $comps, array $mapa) use ($presentar, $origenes): array {
-    [$r1, $pid, $a1] = $presentar($c, $oferta, $clave, $nombre, $precio, $comps, null, '0');
-    if (!$pid) return [0, 'publicación deshabilitada: ' . $a1];
+/** Receta y, después, sus almacenes de consumo (el formulario sólo lista lo ya guardado). */
+$recetarCompleta = static function (ClienteM3 $c, int $oferta, array $comps, array $mapa) use ($recetar, $origenes): array {
+    [$r1, $id, $a1] = $recetar($c, $oferta, $comps);
+    if (!$id) return [0, 'receta no guardada: HTTP ' . $r1['status'] . ' ' . $a1];
     [$ro, $ao] = $origenes($c, $oferta, $mapa);
-    [$r2, $pid2, $a2] = $presentar($c, $oferta, $clave, $nombre, $precio, $comps, $pid, '1');
-    return [$pid2 ?: 0, trim("orígenes HTTP {$ro['status']} $ao · habilitar HTTP {$r2['status']} $a2")];
+    return [$id, trim("almacenes HTTP {$ro['status']} $ao")];
 };
 $version = static fn(int $art) => (int)($v('SELECT id FROM articulo_recetas WHERE articulo_id=? AND unidad_id=2 AND publicada=1 ORDER BY version DESC LIMIT 1', [$art]) ?? 0);
-$presentacionDe = static fn(int $oferta, string $clave) => (int)($v('SELECT id FROM oferta_presentaciones WHERE oferta_id=? AND clave=?', [$oferta, $clave]) ?? 0);
+$recetaDe = static fn(int $oferta) => (int)($v('SELECT id FROM recetas WHERE oferta_id=? AND unidad_id=2 AND activo=1', [$oferta]) ?? 0);
 
-if (array_intersect([1, 11], $solo)) $seccion('Prueba 1 · Ofertas, reventa e ingrediente', function () use (&$datosQA, $G, $R, $q, $v, $ok, $obs, $crearOferta, $presentar, $presentarCompleta, $origenes, $elaborar, $version, $alertas, $texto, $baseArt, $cuerpo, $campos) {
+if (array_intersect([1, 11], $solo)) $seccion('Prueba 1 · Ofertas, reventa e ingrediente', function () use (&$datosQA, $G, $R, $q, $v, $ok, $obs, $crearOferta, $recetar, $recetarCompleta, $origenes, $elaborar, $version, $alertas, $texto, $baseArt, $cuerpo, $campos) {
     ['vino' => $vino, 'fresa' => $fresa, 'pasta' => $pasta, 'salsa' => $salsa, 'tomate' => $tomate] = $datosQA;
 
     // 1.3 Preparado (copa): sin tipo no se guarda; con tipo queda confirmado.
@@ -319,23 +317,21 @@ if (array_intersect([1, 11], $solo)) $seccion('Prueba 1 · Ofertas, reventa e in
     [$r, $copa, $al] = $crearOferta($R, 'QA M3 Copa de vino tinto', 'preparado', '95.00');
     $t = $q('SELECT tipo_venta,tipo_venta_estado FROM ofertas_producto WHERE id=?', [$copa])[0] ?? [];
     $ok('1.3b', 'La copa queda preparado/confirmado', $copa > 0 && ($t['tipo_venta'] ?? '') === 'preparado' && ($t['tipo_venta_estado'] ?? '') === 'confirmado', json_encode($t));
-    [$r1c, $p1c, $a1c] = $presentar($R, $copa, 'copa', 'Copa', '95.00', [[$vino, '150', 'ml', 'almacenado']]);
-    $obs('1.3d', 'La primera versión habilitada exige orígenes que la página sólo ofrece después de publicar', 'HTTP ' . $r1c['status'] . ' · ' . $a1c . ' Se publica deshabilitada, se eligen orígenes y se habilita.');
-    [$pCopa, $evc] = $presentarCompleta($R, $copa, 'copa', 'Copa', '95.00', [[$vino, '150', 'ml', 'almacenado']], [$vino => BARRA]);
-    $ok('1.3c', 'Presentación «Copa» (vino 150 ml almacenado) con origen Barra', $pCopa > 0 && (int)$v('SELECT almacen_id FROM oferta_consumos WHERE oferta_id=? AND articulo_id=?', [$copa, $vino]) === BARRA && (int)$v('SELECT activo FROM oferta_presentaciones WHERE id=?', [$pCopa]) === 1, "presentación $pCopa · $evc");
+    [$pCopa, $evc] = $recetarCompleta($R, $copa, [[$vino, '150']], [$vino => BARRA]);
+    $ok('1.3c', 'Receta «Copa» (vino 150 ml) con origen Barra', $pCopa > 0 && (int)$v('SELECT almacen_id FROM oferta_consumos WHERE oferta_id=? AND articulo_id=?', [$copa, $vino]) === BARRA, "receta $pCopa · $evc");
 
     // 1.4 Reventa (botella)
     [$r, $botella] = $crearOferta($R, 'QA M3 Botella de vino tinto', 'reventa', '420.00');
     $t = $q('SELECT tipo_venta,tipo_venta_estado FROM ofertas_producto WHERE id=?', [$botella])[0] ?? [];
     $ok('1.4a', 'La botella queda reventa/confirmado', $botella > 0 && ($t['tipo_venta'] ?? '') === 'reventa' && ($t['tipo_venta_estado'] ?? '') === 'confirmado', json_encode($t));
-    $pagB = $R->get('/admin/menu/presentaciones?id=' . $botella);
-    $editorReventa = (int)ClienteInstalacion3E::dom($pagB['body'])->query('//input[@type="hidden" and @name="componentes[0][modalidad]" and @value="almacenado"]')->length;
-    $filasArticulo = (int)ClienteInstalacion3E::dom($pagB['body'])->query('//*[@name="componentes[1][articulo_id]"]')->length;
-    $ok('1.4b', 'El editor de reventa pide un solo artículo y su cantidad por unidad vendida', $editorReventa === 1 && $filasArticulo === 0, "modalidad fija $editorReventa · segunda fila $filasArticulo");
-    [$rd, $pd, $ald] = $presentar($R, $botella, 'doble', 'Botella con dos', '420.00', [[$vino, '750', 'ml', 'almacenado'], [$fresa, '1', 'pza', 'almacenado']]);
+    $pagB = $R->get('/admin/recetas/editar?id=' . $botella);
+    $plantilla = (int)ClienteInstalacion3E::dom($pagB['body'])->query('//template[@data-recipe-template]')->length;
+    $filasArticulo = (int)ClienteInstalacion3E::dom($pagB['body'])->query('//input[@name="comp[]"]')->length;
+    $ok('1.4b', 'El editor de reventa pide un solo artículo y su cantidad por unidad vendida', $plantilla === 0 && $filasArticulo <= 1, "plantilla de filas $plantilla · filas $filasArticulo");
+    [$rd, $pd, $ald] = $recetar($R, $botella, [[$vino, '750'], [$fresa, '1']]);
     $ok('1.4c', 'Dos componentes en reventa → REVENTA_COMPOSICION', $pd === 0 && str_contains($ald, 'un solo artículo'), 'HTTP ' . $rd['status'] . ' · ' . mb_substr($ald, 0, 140));
-    [$pBot, $alb] = $presentarCompleta($R, $botella, 'botella', 'Botella', '420.00', [[$vino, '750', 'ml', 'almacenado']], [$vino => BARRA]);
-    $ok('1.4d', 'Botella publicada: vino 750 ml por unidad, origen Barra', $pBot > 0 && (int)$v('SELECT almacen_id FROM oferta_consumos WHERE oferta_id=? AND articulo_id=?', [$botella, $vino]) === BARRA, "presentación $pBot · $alb");
+    [$pBot, $alb] = $recetarCompleta($R, $botella, [[$vino, '750']], [$vino => BARRA]);
+    $ok('1.4d', 'Botella publicada: vino 750 ml por unidad, origen Barra', $pBot > 0 && (int)$v('SELECT almacen_id FROM oferta_consumos WHERE oferta_id=? AND articulo_id=?', [$botella, $vino]) === BARRA, "receta $pBot · $alb");
     // Variantes: la que agrega un artículo se rechaza; la de sólo precio se guarda.
     $pv = $R->get('/admin/menu/variantes?id=' . $botella);
     $csrfV = preg_match('/data-admin-csrf="([^"]+)"/', $pv['body'], $m) ? html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5) : '';
@@ -353,19 +349,19 @@ if (array_intersect([1, 11], $solo)) $seccion('Prueba 1 · Ofertas, reventa e in
     $vs = $version($salsa);
     $ok('1.5a', 'Salsa al vino: elaboración 1000 g = tomate 800 g + vino 200 ml', $vs > 0, 'HTTP ' . $re['status'] . ' · versión ' . $vs . ' ' . $ale);
     [$r, $pastaO] = $crearOferta($R, 'QA M3 Pasta al vino', 'preparado', '180.00');
-    [$pPasta, $alpp] = $presentarCompleta($R, $pastaO, 'plato', 'Plato', '180.00', [[$pasta, '120', 'g', 'almacenado'], [$vino, '50', 'ml', 'almacenado'], [$salsa, '150', 'g', 'desglosar', $vs]], [$pasta => COCINA, $vino => COCINA, $tomate => COCINA]);
+    [$pPasta, $alpp] = $recetarCompleta($R, $pastaO, [[$pasta, '120'], [$vino, '50'], [$salsa, '150']], [$pasta => COCINA, $vino => COCINA, $tomate => COCINA]);
     $alop = '';
     $origen = $q('SELECT articulo_id,almacen_id FROM oferta_consumos WHERE oferta_id=? ORDER BY articulo_id', [$pastaO]);
-    $ok('1.5b', 'Pasta al vino: pasta 120 g + vino 50 ml + salsa 150 g desglosada, orígenes Cocina', $pPasta > 0 && count($origen) >= 3 && count(array_filter($origen, static fn($o) => (int)$o['almacen_id'] !== COCINA)) === 0, "presentación $pPasta $alpp · orígenes " . json_encode($origen) . " $alop");
+    $ok('1.5b', 'Pasta al vino: pasta 120 g + vino 50 ml + salsa 150 g desglosada, orígenes Cocina', $pPasta > 0 && count($origen) >= 3 && count(array_filter($origen, static fn($o) => (int)$o['almacen_id'] !== COCINA)) === 0, "receta $pPasta $alpp · orígenes " . json_encode($origen) . " $alop");
     $fichaHtml = $R->get($baseArt('restaurante') . '/editar?id=' . $vino)['body'];
-    $enlaces = static fn(int $o) => ClienteInstalacion3E::dom($fichaHtml)->query('//a[contains(@href,"presentaciones?id=' . $o . '")]')->length;
+    $enlaces = static fn(int $o) => ClienteInstalacion3E::dom($fichaHtml)->query('//a[contains(@href,"recetas/editar?id=' . $o . '")]')->length;
     $usos = ['copa' => $enlaces($copa), 'botella' => $enlaces($botella), 'pasta' => $enlaces($pastaO), 'salsa' => (int)str_contains($texto($fichaHtml), 'QA M3 Salsa al vino')];
     $ok('1.5c', '«Dónde se usa» del vino enlaza copa, botella, pasta y la salsa', !in_array(0, $usos, true), json_encode($usos));
     $filasUso = array_map(static fn($n) => trim(preg_replace('/\s+/u', ' ', $n->textContent)), iterator_to_array(ClienteInstalacion3E::dom($fichaHtml)->query('//section[@id="usos"]//table/tbody/tr')));
     $ok('1.5e', '«Dónde se usa» nombra el producto y dice cómo se vende cada uno', count(array_filter($filasUso, static fn($f) => str_contains($f, 'QA M3') && (str_contains($f, 'Reventa') || str_contains($f, 'Se prepara al momento')))) >= 3, implode(' | ', array_map(static fn($f) => mb_substr($f, 0, 70), $filasUso)));
     [$rf, $copaFresas] = $crearOferta($R, 'QA M3 Copa de fresas', 'preparado', '60.00');
-    [$pFresas] = $presentarCompleta($R, $copaFresas, 'copa', 'Copa', '60.00', [[$fresa, '5', 'pza', 'almacenado']], [$fresa => BARRA]);
-    $ok('1.5d', 'Copa de fresas: fresas 5 pza con origen Barra', $pFresas > 0 && (int)$v('SELECT almacen_id FROM oferta_consumos WHERE oferta_id=? AND articulo_id=?', [$copaFresas, $fresa]) === BARRA, "presentación $pFresas");
+    [$pFresas] = $recetarCompleta($R, $copaFresas, [[$fresa, '5']], [$fresa => BARRA]);
+    $ok('1.5d', 'Copa de fresas: fresas 5 pza con origen Barra', $pFresas > 0 && (int)$v('SELECT almacen_id FROM oferta_consumos WHERE oferta_id=? AND articulo_id=?', [$copaFresas, $fresa]) === BARRA, "receta $pFresas");
     $datosQA += compact('pastaO', 'pPasta', 'copaFresas', 'pFresas');
 
     // Cambiar a reventa una oferta con dos componentes se rechaza sin cambios.
@@ -394,22 +390,13 @@ if (array_intersect([1, 11], $solo)) $seccion('Prueba 1 · Ofertas, reventa e in
     $ok('1.6b', 'Confirmación en lote de tres sugeridas desde «Por confirmar»', $enLista === 3 && $confirmadas === 3, "en la lista $enLista/3 · confirmadas $confirmadas/3 · " . mb_substr($alertas($lote['body']), 0, 120));
     $ok('1.6c', 'Ninguno de los 112 originales cambia de precio, receta ni disponibilidad', $originales === 112 && $huella() === $h0, "$originales originales · huella " . ($huella() === $h0 ? 'igual' : 'distinta'));
 
-    // 1.7 OBS: una oferta con copa y botella. ¿Qué tipo acepta y cambia el descuento?
-    [, $carta] = $crearOferta($R, 'QA M3 Vino tinto (carta)', 'preparado', '95.00');
-    [$pc1] = $presentarCompleta($R, $carta, 'copa', 'Copa 150 ml', '95.00', [[$vino, '150', 'ml', 'almacenado']], [$vino => BARRA]);
-    [$pc2] = $presentarCompleta($R, $carta, 'botella', 'Botella 750 ml', '420.00', [[$vino, '750', 'ml', 'almacenado']], [$vino => BARRA]);
-    $pe = $R->get('/admin/menu/edit?id=' . $carta);
-    $rr = $R->postCrudo('/admin/menu/edit?id=' . $carta, $cuerpo($campos($pe['body'], '//form[.//input[@name="menu_csrf"]]'), ['tipo_venta' => 'reventa']));
-    $t = $q('SELECT tipo_venta,tipo_venta_estado FROM ofertas_producto WHERE id=?', [$carta])[0] ?? [];
-    $obs('1.7', 'Una oferta con Copa 150 ml y Botella 750 ml', "presentaciones $pc1/$pc2 · como preparado se guarda; al pasarla a reventa queda " . json_encode($t) . '. El tipo es de la oferta, no de la presentación, y ambas presentaciones descuentan el mismo artículo almacenado: «preparado» o «reventa» no cambia el descuento (AP-6).');
-    $datosQA += compact('carta', 'pc1', 'pc2');
 });
 
 // ── Punto de venta ──────────────────────────────────────────────────────
 $datosQA = array_merge($datosQA, array_filter([
     'copa' => $idOferta('QA M3 Copa de vino tinto'), 'botella' => $idOferta('QA M3 Botella de vino tinto'), 'pastaO' => $idOferta('QA M3 Pasta al vino'), 'copaFresas' => $idOferta('QA M3 Copa de fresas'),
 ]));
-foreach (['pCopa' => ['copa', 'copa'], 'pBot' => ['botella', 'botella'], 'pPasta' => ['pastaO', 'plato'], 'pFresas' => ['copaFresas', 'copa']] as $k => [$o, $cl]) if (!isset($datosQA[$k]) && !empty($datosQA[$o])) $datosQA[$k] = $presentacionDe($datosQA[$o], $cl);
+foreach (['pCopa' => 'copa', 'pBot' => 'botella', 'pPasta' => 'pastaO', 'pFresas' => 'copaFresas'] as $k => $o) if (!isset($datosQA[$k]) && !empty($datosQA[$o])) $datosQA[$k] = $recetaDe($datosQA[$o]);
 $mesasLibres = array_map('intval', array_column($q("SELECT m.id FROM mesas m WHERE m.unidad_id=2 AND m.activo=1 AND NOT EXISTS (SELECT 1 FROM ticket_mesas tm JOIN tickets t ON t.id=tm.ticket_id WHERE tm.mesa_id=m.id AND t.estado='abierto') ORDER BY m.id"), 'id'));
 $abrir = static function (string $nombre) use ($PISO, &$mesasLibres): int {
     if ($PISO->posCsrf === '') $PISO->abrirPos();
@@ -425,7 +412,7 @@ $enviar = static function (int $ticket, array $items, string $clave) use ($PISO,
     if ($PISO->posCsrf === '') $PISO->abrirPos();
     // La respuesta pública no publica los IDs de las líneas: se leen del ticket (SELECT).
     $tope = (int)($v('SELECT COALESCE(MAX(id),0) FROM ticket_items WHERE ticket_id=?', [$ticket]) ?? 0);
-    $filas = array_map(static fn($i) => ['oferta_id' => $i[0], 'cantidad' => $i[1], 'comensal' => 1] + (!empty($i[2]) ? ['presentacion_id' => $i[2]] : []) + (!empty($i[3]) ? ['variantes' => $i[3]] : []), $items);
+    $filas = array_map(static fn($i) => ['oferta_id' => $i[0], 'cantidad' => $i[1], 'comensal' => 1] + (!empty($i[3]) ? ['variantes' => $i[3]] : []), $items);
     $r = $PISO->pos('/api/enviar-comanda', ['ticket_id' => $ticket, 'clave_idempotencia' => $clave, 'items' => $filas]);
     $ids = array_map('intval', array_column($q('SELECT id FROM ticket_items WHERE ticket_id=? AND id>? ORDER BY id', [$ticket, $tope]), 'id'));
     return ['status' => $r['status'], 'json' => $r['json'] ?? [], 'items' => $ids];
@@ -452,7 +439,7 @@ $transferencia = static function (ClienteM3 $c, string $ctx, string $comando, in
 // ════════════════════════════════════════════════════════════════════════
 // Prueba 2 — Preparado: descuento por receta y faltante sin detener la producción
 // ════════════════════════════════════════════════════════════════════════
-if (in_array(2, $solo, true)) $seccion('Prueba 2 · Preparado y faltantes', function () use (&$datosQA, $G, $GO, $R, $PISO, $q, $v, $ok, $obs, $abrir, $enviar, $cancelar, $movItem, $faltantesDe, $sumaDelta, $clave, $conciliar, $transferencia, $operar, $exito, $saldo, $crearArticulo, $capacidades, $crearOferta, $presentarCompleta, $origenes, $version, $alertas, $texto, $baseAlm, $baseArt, $campos, $cuerpo, $integridad) {
+if (in_array(2, $solo, true)) $seccion('Prueba 2 · Preparado y faltantes', function () use (&$datosQA, $G, $GO, $R, $PISO, $q, $v, $ok, $obs, $abrir, $enviar, $cancelar, $movItem, $faltantesDe, $sumaDelta, $clave, $conciliar, $transferencia, $operar, $exito, $saldo, $crearArticulo, $capacidades, $crearOferta, $recetarCompleta, $origenes, $version, $alertas, $texto, $baseAlm, $baseArt, $campos, $cuerpo, $integridad) {
     ['vino' => $vino, 'fresa' => $fresa, 'pasta' => $pasta, 'salsa' => $salsa, 'tomate' => $tomate] = $datosQA;
     $t1 = $abrir('QA M3 Prueba 2');
     $ok('2.0', 'El piso abre un ticket con sesión de NIP', $t1 > 0, "ticket $t1");
@@ -508,9 +495,9 @@ if (in_array(2, $solo, true)) $seccion('Prueba 2 · Preparado y faltantes', func
     // previa ya no se captura (§18): servir lo ya preparado sólo pide existencias.
     [$rc] = $capacidades($R, 'restaurante', $salsa, ['componente', 'elaborable', 'almacenable', 'activo']);
     [, $salsaServ] = $crearOferta($R, 'QA M3 Salsa servida', 'preparado', '40.00');
-    [$pSalsa, $evs] = $presentarCompleta($R, $salsaServ, 'porcion', 'Porción', '40.00', [[$salsa, '100', 'g', 'almacenado']], [$salsa => COCINA]);
+    [$pSalsa, $evs] = $recetarCompleta($R, $salsaServ, [[$salsa, '100']], [$salsa => COCINA]);
     $cs = $q('SELECT elaborable,almacenable FROM articulo_configuraciones WHERE articulo_id=? AND unidad_id=2', [$salsa])[0] ?? [];
-    $ok('2.5a', 'Salsa «Se prepara en casa» con existencias, servida como almacenada desde Cocina', (int)($cs['elaborable'] ?? 0) === 1 && (int)($cs['almacenable'] ?? 0) === 1 && $pSalsa > 0, "presentación $pSalsa · $evs · saldo salsa " . $saldo(COCINA, $salsa));
+    $ok('2.5a', 'Salsa «Se prepara en casa» con existencias, servida como almacenada desde Cocina', (int)($cs['elaborable'] ?? 0) === 1 && (int)($cs['almacenable'] ?? 0) === 1 && $pSalsa > 0, "receta $pSalsa · $evs · saldo salsa " . $saldo(COCINA, $salsa));
 
     // 2.4 Dos productos con faltante en una comanda y replay
     $k24 = $clave('doble-faltante');
@@ -780,7 +767,7 @@ if (in_array(4, $solo, true)) $seccion('Prueba 4 · Entradas, mermas y transfere
     $ok('4.6b', 'Un almacen_id o articulo_id ajeno se rechaza', !$exito($aj) && !$exito($aa) && $saldo(CENTRAL, $vino) === $central0, mb_substr($aj[2], 0, 80) . ' · ' . mb_substr($aa[2], 0, 80));
     $sin = $R->post('/admin/almacenes/operacion', ['accion' => 'entrada', 'almacen_id' => (string)BARRA, 'articulo_id' => (string)$vino, 'cantidad' => '1', 'clave' => 'qa-46-csrf', 'volver_vista' => 'existencias']);
     // Editor de receta anterior: un cuerpo inválido sin token revela si se valida CSRF antes que los datos.
-    $ofLeg = (int)$v('SELECT o.id FROM ofertas_producto o JOIN recetas r ON r.oferta_id=o.id AND r.activo=1 WHERE o.unidad_id=2 AND NOT EXISTS (SELECT 1 FROM oferta_presentaciones p WHERE p.oferta_id=o.id) AND NOT EXISTS (SELECT 1 FROM receta_componentes rc WHERE rc.receta_id=r.id AND rc.subreceta_id IS NOT NULL) ORDER BY o.id LIMIT 1');
+    $ofLeg = (int)$v('SELECT o.id FROM ofertas_producto o JOIN recetas r ON r.oferta_id=o.id AND r.activo=1 WHERE o.unidad_id=2 AND NOT EXISTS (SELECT 1 FROM receta_componentes rc WHERE rc.receta_id=r.id AND rc.subreceta_id IS NOT NULL) ORDER BY o.id LIMIT 1');
     // Cuerpo inválido: no cambia la receta; sólo revela si el CSRF se valida antes que los datos.
     $leg = $R->postCrudo('/admin/recetas/editar?id=' . $ofLeg, 'comp%5B%5D=no-valido&comp_cant%5B%5D=1');
     $ok('4.6d', 'El editor de receta anterior rechaza un POST sin CSRF', in_array($leg['status'], [403, 419], true), 'oferta ' . $ofLeg . ' · HTTP ' . $leg['status'] . ' · ' . mb_substr($alertas($leg['body']), 0, 140) . (in_array($leg['status'], [403, 419], true) ? '' : ' (sin token llegó a validar los datos)'));

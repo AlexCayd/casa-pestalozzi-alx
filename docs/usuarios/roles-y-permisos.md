@@ -8,7 +8,7 @@ permanecer en el esquema histórico, pero el catálogo de facultades no la ofrec
 ni la toma como autorización. Global no tiene módulo `menu`; conserva `productos`
 para artículos y preparaciones compartidas.
 
-Las ofertas, recetas, presentaciones y variantes se autorizan en el contexto del
+Las ofertas, recetas y variantes se autorizan en el contexto del
 negocio propietario. `menu/editar` de Restaurante no autoriza escrituras sobre
 Panadería, ni al contrario. Los documentos PDF de otro negocio se leen solo con
 los permisos de Menú requeridos en Global y en el negocio dueño. Véase el
@@ -127,7 +127,7 @@ Ver [pruebas de aceptación](../desarrollo/pruebas.md).
 - [Instalación y bootstrap](../desarrollo/instalacion.md).
 - [Índice documental](../desarrollo/clasificacion-documental.md).
 
-## Artículos, presentaciones y variantes M2
+## Artículos, recetas y variantes M2
 
 `productos/ver` permite consultar artículos, versiones y previsiones del contexto.
 `productos/editar` permite configurar capacidades locales y publicar elaboraciones;
@@ -135,9 +135,10 @@ no modifica saldos ni precio comercial. Las acciones Global requieren los permis
 de Artículos e Inventario definidos para cada operación. La ficha muestra
 únicamente acciones autorizadas.
 
-Presentaciones y ajustes de composición requieren los permisos locales de Menú y
-Artículos aplicables. No hay políticas comerciales M1.2 ni publicación de
-presentaciones desde Global.
+La receta de un platillo requiere `productos/editar` del negocio; su precio sigue
+siendo de Menú (`menu/editar`). Los ajustes de composición de variantes requieren
+los permisos locales de Menú y Artículos aplicables. No hay políticas comerciales
+M1.2 ni publicación de recetas desde Global.
 
 Elegir orígenes operativos conserva `productos/editar`, sin autorizar movimientos
 ni nuevas asociaciones físicas. Revocaciones en sesiones abiertas,

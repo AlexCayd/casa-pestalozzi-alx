@@ -67,16 +67,15 @@ $estadosAsignacion=['aplicada'=>['Aplicada','success'],'en_confirmacion'=>['En c
     </ul>
     <?php endif; ?>
     <?php if($restanteMil>0&&empty($f['cubierto_por_propios'])): ?>
-    <p class="almacen-faltante__nota"><?php echo admin_icon('alerta',16); ?><span><strong>Ningún almacén <?php echo $consolidado?'de '.$esc($negocioFaltante):'propio'; ?> cubre este faltante.</strong> Entre los almacenes de <?php echo $esc($negocioFaltante); ?> hay <?php echo $esc($f['disponible_propio'].' '.$unidad); ?>.<?php echo $origenesAjenos?' Puedes pedir el resto a otro negocio, que lo confirma.':' Queda pendiente hasta registrar una entrada de este artículo.'; ?></span></p>
+    <p class="almacen-faltante__nota"><?php echo admin_icon('alerta',16); ?><span><strong>Ningún almacén <?php echo $consolidado?'de '.$esc($negocioFaltante):'propio'; ?> cubre este faltante.</strong> Entre los almacenes de <?php echo $esc($negocioFaltante); ?> hay <?php echo $esc($f['disponible_propio'].' '.$unidad); ?>.<?php echo $origenesAjenos?' Puedes pedir el resto a otro negocio, que lo confirma, o registrar abajo la entrada.':' Registra abajo la entrada que llegó y se concilia en el mismo paso.'; ?></span></p>
     <?php endif; ?>
 
     <?php if($estado==='en_confirmacion'||$restanteMil<=0): ?>
     <p class="admin-field__hint">Todo lo pendiente ya tiene origen. Se concilia cuando el dueño de cada almacén confirme su parte; si la rechaza, vuelve aquí como pendiente.</p>
     <?php elseif(!$puedeEditar): ?>
     <p class="admin-field__hint">Conciliar requiere permiso de edición de Almacenes en <?php echo $esc($negocioFaltante); ?>.</p>
-    <?php elseif(!$origenes): ?>
-    <p class="admin-field__hint">Ningún almacén activo tiene este artículo asociado. Asócialo y registra una entrada para conciliarlo.</p>
     <?php else: ?>
+    <?php if($origenes): ?>
     <form method="POST" action="<?php echo $esc($base.'/operacion'); ?>" class="almacen-faltante__form" data-faltante-form data-faltante-restante="<?php echo $esc($f['restante']); ?>" data-faltante-unidad="<?php echo $esc($unidad); ?>"
       data-confirm-delete data-confirm-variant="warning" data-confirm-eyebrow="Conciliar faltante" data-confirm-title="<?php echo $esc('Origen de '.$f['articulo_nombre']); ?>" data-confirm-description="<?php echo $esc('Por conciliar '.$f['restante'].' '.$unidad.' en '.$f['almacen_nombre'].($consolidado?' ('.$negocioFaltante.'). Lo declaras en lugar de su administrador.':'')); ?>" data-confirm-primary="Conciliar" data-confirm-consequence="Lo de almacenes propios se descuenta al confirmar. Lo de otro negocio queda en confirmación hasta que su dueño lo acepte.">
       <?php $campos('conciliar_faltante',['volver_vista'=>'faltantes','faltante_id'=>$fid,'version'=>$f['version'],'clave'=>bin2hex(random_bytes(16))]); ?>
@@ -101,8 +100,53 @@ $estadosAsignacion=['aplicada'=>['Aplicada','success'],'en_confirmacion'=>['En c
         <?php $n++; endforeach; endforeach; ?>
       </fieldset>
       <p class="almacen-faltante__suma" data-faltante-suma role="status" aria-live="polite">Por repartir: <?php echo $esc($f['restante'].' '.$unidad); ?>.</p>
-      <div class="almacen-faltante__acciones"><button type="submit" class="admin-btn admin-btn--primary">Conciliar faltante</button></div>
+      <div class="almacen-faltante__acciones"><button type="submit" class="admin-btn <?php echo empty($f['cubierto_por_propios'])&&!empty($f['almacenes_entrada'])?'admin-btn--secondary':'admin-btn--primary'; ?>">Conciliar faltante</button></div>
     </form>
+    <?php endif; ?>
+    <?php
+    // §20: si nadie tiene existencias (o llegó mercancía), la entrada y la conciliación
+    // se registran juntas: entra en el almacén elegido y desde ahí se concilia lo pendiente.
+    $destinosEntrada=$f['almacenes_entrada']??[];
+    if($destinosEntrada):
+        $sinCobertura=empty($f['cubierto_por_propios']);
+        $prefijoEntrada='faltante-'.$fid.'-entrada';
+        $provFaltante=($proveedoresPorContexto??[])[$f['contexto']??'']['proveedores']??[]; ?>
+    <?php if($origenes): ?>
+    <details class="almacen-faltante__entrada" <?php echo $sinCobertura?'open':''; ?>>
+      <summary class="admin-btn admin-btn--secondary admin-btn--small almacen-faltante__entrada-toggle"><span>¿Llegó mercancía? Registrar entrada y conciliar</span><?php echo admin_icon('chevron-abajo',16,'almacen-config__chevron'); ?></summary>
+    <?php else: ?>
+    <div class="almacen-faltante__entrada">
+      <h4 class="almacen-faltante__subtitulo">Registrar entrada y conciliar</h4>
+    <?php endif; ?>
+      <form method="POST" action="<?php echo $esc($base.'/operacion'); ?>" class="admin-form-grid almacen-faltante__entrada-form"
+        data-confirm-delete data-confirm-variant="warning" data-confirm-eyebrow="Entrada y conciliación" data-confirm-title="<?php echo $esc('Entrada de '.$f['articulo_nombre']); ?>" data-confirm-description="<?php echo $esc('Se registra la entrada y se concilian '.$f['restante'].' '.$unidad.' del faltante en '.$f['almacen_nombre'].'.'); ?>" data-confirm-primary="Registrar y conciliar" data-confirm-consequence="Las dos operaciones quedan juntas: si una falla, no se guarda ninguna.">
+        <?php $campos('entrada_conciliar',['volver_vista'=>'faltantes','faltante_id'=>$fid,'version'=>$f['version'],'restante'=>$f['restante'],'clave'=>bin2hex(random_bytes(16))]); ?>
+        <div class="admin-field">
+          <label class="admin-field__label" for="<?php echo $prefijoEntrada; ?>-almacen">Entra en</label>
+          <select id="<?php echo $prefijoEntrada; ?>-almacen" name="almacen_id" required aria-describedby="<?php echo $prefijoEntrada; ?>-almacen-ayuda">
+            <?php foreach($destinosEntrada as $d): ?><option value="<?php echo (int)$d['almacen_id']; ?>"><?php echo $esc($d['nombre'].((int)$d['almacen_id']===(int)$f['almacen_id']?' · almacén de consumo':'').(empty($d['asociado'])?' · se asociará al registrar':'')); ?></option><?php endforeach; ?>
+          </select>
+          <p class="admin-field__hint" id="<?php echo $prefijoEntrada; ?>-almacen-ayuda">Si no es el almacén de consumo, se transfiere lo pendiente en el mismo paso.</p>
+        </div>
+        <div class="admin-field">
+          <label class="admin-field__label" for="<?php echo $prefijoEntrada; ?>-cantidad">Cantidad que llegó (<?php echo $esc($unidad); ?>)</label>
+          <input id="<?php echo $prefijoEntrada; ?>-cantidad" name="cantidad" type="number" min="<?php echo $esc($f['restante']); ?>" step="0.001" inputmode="decimal" required value="<?php echo $esc($f['restante']); ?>" aria-describedby="<?php echo $prefijoEntrada; ?>-cantidad-ayuda">
+          <p class="admin-field__hint" id="<?php echo $prefijoEntrada; ?>-cantidad-ayuda">Al menos lo que falta conciliar (<?php echo $esc($f['restante'].' '.$unidad); ?>); lo demás queda como existencia.</p>
+        </div>
+        <?php if($provFaltante): ?>
+        <div class="admin-field">
+          <label class="admin-field__label" for="<?php echo $prefijoEntrada; ?>-proveedor">Proveedor (opcional)</label>
+          <select id="<?php echo $prefijoEntrada; ?>-proveedor" name="proveedor_id"><option value="">Sin proveedor</option><?php foreach($provFaltante as $prov): ?><option value="<?php echo (int)$prov['id']; ?>"><?php echo $esc($prov['nombre']); ?></option><?php endforeach; ?></select>
+        </div>
+        <?php endif; ?>
+        <div class="admin-field">
+          <label class="admin-field__label" for="<?php echo $prefijoEntrada; ?>-costo">Precio de compra por <?php echo $esc($unidad); ?> <span><?php echo $provFaltante?'(obligatorio si eliges proveedor)':'(opcional)'; ?></span></label>
+          <input id="<?php echo $prefijoEntrada; ?>-costo" name="costo_unitario" type="number" min="0" step="0.0001" inputmode="decimal">
+        </div>
+        <div class="admin-form-grid__actions admin-form-grid__full"><button type="submit" class="admin-btn <?php echo $sinCobertura?'admin-btn--primary':'admin-btn--secondary'; ?>">Registrar entrada y conciliar</button></div>
+      </form>
+    <?php echo $origenes?'</details>':'</div>'; ?>
+    <?php endif; ?>
     <?php endif; ?>
   </div>
 </details>

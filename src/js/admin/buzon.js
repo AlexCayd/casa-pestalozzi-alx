@@ -192,6 +192,7 @@
       if (!force && now - lastSyncAt < refreshMs) return Promise.resolve(null);
       if (syncInFlight) return syncInFlight;
       lastSyncAt = now;
+      try { window.sessionStorage.setItem('buzon-sync-at', String(now)); } catch (e) { /* sin almacenamiento: se sincroniza en cada carga */ }
       syncInFlight = request('/admin/api/buzon/sincronizar', { method: 'POST', body: {} })
         .then(function (data) { updateCount(data); return drawer.hidden ? data : loadList(); })
         .catch(function () { return refreshSummary().catch(function () { return null; }); })
@@ -719,7 +720,18 @@
     document.addEventListener('keydown', function (event) { if (!drawer.hidden && event.key === 'Escape') close(); });
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') syncPendientes(false); });
     window.setInterval(function () { syncPendientes(false); }, refreshMs);
-    syncPendientes(true);
+    // Cada cambio de vista es una carga completa: forzar la sincronización
+    // (una transacción de escritura) en cada una frena la navegación. Se
+    // comparte el último momento entre cargas y, si es reciente, sólo se lee
+    // el resumen, que es barato.
+    var storedSync = 0;
+    try { storedSync = Number(window.sessionStorage.getItem('buzon-sync-at') || '0'); } catch (e) { storedSync = 0; }
+    if (storedSync && Date.now() - storedSync < refreshMs) {
+      lastSyncAt = storedSync;
+      refreshSummary().catch(function () {});
+    } else {
+      syncPendientes(true);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

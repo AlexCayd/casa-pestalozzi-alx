@@ -9,7 +9,7 @@ use Services\Inventory\Almacenes;
 use Services\Inventory\Articulos as A;
 use Services\Inventory\Faltantes;
 use Services\Inventory\Transferencias;
-use Services\Menu\PresentacionesOferta as P;
+use Services\Menu\RecetasOferta;
 use Services\Pos\Comercial;
 use Services\Security\ContextoNegocio as C;
 
@@ -40,9 +40,9 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     $db->execute_query("INSERT INTO ofertas_producto(producto_id,unidad_id,categoria_id,precio,area_id,activo,tipo_venta,tipo_venta_estado) VALUES(?,2,?,?,?,1,'preparado','confirmado')",[$prod,$base['categoria_id'],'50.00',$base['area_id']]);$oferta=(int)$db->insert_id;
     $db->execute_query('INSERT INTO oferta_datos_comerciales(oferta_id,nombre,descripcion,img) VALUES(?,?,?,NULL)',[$oferta,'Postre de fresa M3','Sintético']);
     $db->execute_query('INSERT INTO oferta_consumos(oferta_id,articulo_id,unidad_id,almacen_id) VALUES(?,?,2,1005)',[$oferta,$fresa]);
-    $r=P::publicar('restaurante',$oferta,['clave'=>'pieza','nombre'=>'Pieza','precio'=>'50.00','activo'=>1,'componentes'=>[['articulo_id'=>$fresa,'cantidad'=>'1.000','unidad'=>'pza','modalidad'=>'almacenado']]],0,'m3f_presentacion_01',true);$pres=(int)$r['presentacion_id'];
+    $r=RecetasOferta::guardar('restaurante',$oferta,[['tipo'=>'ingrediente','ref_id'=>$fresa,'cantidad'=>'1.000','version_receta_id'=>null]]);$a(!empty($r['ok']),'Receta de una pieza');
     $db->query("INSERT INTO tickets(unidad_id,comensales,nombre,estado) VALUES(2,1,'Faltantes M3','abierto')");$ticket=(int)$db->insert_id;
-    $vender=static fn(int $q,string $k)=>Comercial::enviarComanda($ticket,[["oferta_id"=>$oferta,"presentacion_id"=>$pres,"cantidad"=>$q]],$clave($k),"restaurante");
+    $vender=static fn(int $q,string $k)=>Comercial::enviarComanda($ticket,[["oferta_id"=>$oferta,"cantidad"=>$q]],$clave($k),"restaurante");
 
     // 1. Vender 50 con saldo 20: sale la comanda, saldo 0, faltante 30.
     $r=$vender(50,'m3f_comanda_50');$a(!empty($r['ok']),'La comanda sale aunque falte saldo: '.json_encode($r));$item=(int)$r['item_ids'][0];
@@ -141,9 +141,9 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     $db->execute_query("INSERT INTO ofertas_producto(producto_id,unidad_id,categoria_id,precio,area_id,activo) VALUES(?,2,?,?,?,1)",[$prodPay,$base['categoria_id'],'60.00',$base['area_id']]);$ofPay=(int)$db->insert_id;
     $db->execute_query('INSERT INTO oferta_datos_comerciales(oferta_id,nombre,descripcion,img) VALUES(?,?,?,NULL)',[$ofPay,'Pay M3','Sintético']);
     $db->execute_query('INSERT INTO oferta_consumos(oferta_id,articulo_id,unidad_id,almacen_id) VALUES(?,?,2,1005)',[$ofPay,$pay]);
-    $r=P::publicar('restaurante',$ofPay,['clave'=>'rebanada','nombre'=>'Rebanada','precio'=>'60.00','activo'=>1,'componentes'=>[['articulo_id'=>$pay,'cantidad'=>'1.000','unidad'=>'pza','modalidad'=>'almacenado']]],0,'m3f_pay_publicar_01',true);
-    $a(!empty($r['ok']),'Activar una presentación de producción previa sin existencias: '.json_encode($r['mensaje']??null));
-    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$ofPay,'presentacion_id'=>(int)$r['presentacion_id'],'cantidad'=>1]],$clave('m3f_comanda_pay'),'restaurante');
+    $r=RecetasOferta::guardar('restaurante',$ofPay,[['tipo'=>'ingrediente','ref_id'=>$pay,'cantidad'=>'1.000','version_receta_id'=>null]]);
+    $a(!empty($r['ok']),'Receta de producción previa sin existencias: '.json_encode($r['mensaje']??null));
+    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$ofPay,'cantidad'=>1]],$clave('m3f_comanda_pay'),'restaurante');
     $a(!empty($r['ok'])&&(int)$db->query("SELECT COUNT(*) FROM faltantes_inventario WHERE articulo_id=$pay AND estado='pendiente'")->fetch_row()[0]===1,'Producción previa sin existencias envía la comanda y crea faltante');
 
     // 9. Fuera de venta, la falta de saldo sigue rechazando y un conteo no es negativo.

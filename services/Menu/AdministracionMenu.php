@@ -60,8 +60,8 @@ final class AdministracionMenu
             'menuRecetas' => Auth::puede('productos', 'ver', $ctx),
             'menuVariantes' => in_array($ctx,['restaurante','panaderia'],true),
             'menuSubtitulo' => $ctx === 'panaderia'
-                ? 'Productos, precios, presentaciones y elaboraciones de Panadería. PDF propio disponible; el punto de venta y la producción física permanecen pendientes.'
-                : 'Los productos de la carta, el PDF y el punto de venta se administran aquí. Configura su receta y sus presentaciones desde la ficha del producto.',
+                ? 'Productos, precios y elaboraciones de Panadería. PDF propio disponible; el punto de venta y la producción física permanecen pendientes.'
+                : 'Los productos de la carta, el PDF y el punto de venta se administran aquí. Configura su receta desde la ficha del producto.',
         ];
     }
 }

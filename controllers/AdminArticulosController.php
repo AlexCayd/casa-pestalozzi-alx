@@ -5,9 +5,7 @@ namespace Controllers;
 use Classes\Auth;
 use MVC\Router;
 use Services\Inventory\Articulos as A;
-use Services\Inventory\AlmacenesConsumo;
 use Services\Inventory\InventarioError;
-use Services\Menu\PresentacionesOferta as P;
 use Services\Security\ContextoNegocio as C;
 use Services\Security\Contextos;
 use Services\Security\AdminCsrfService;
@@ -17,8 +15,10 @@ final class AdminArticulosController
 {
     public static function despachar(Router $router): void
     {
-        try{$ruta=(string)($_SERVER['PATH_INFO']??'');if(str_ends_with($ruta,'/presentaciones'))self::presentaciones($router);elseif(str_ends_with($ruta,'/editar'))self::ficha($router);else self::index($router);}
+        try{$ruta=(string)($_SERVER['PATH_INFO']??'');if(str_ends_with($ruta,'/editar'))self::ficha($router);else self::index($router);}
         catch(\Throwable $e){
+            // Lo inesperado no llega al usuario, pero debe quedar en el registro del servidor.
+            if(!($e instanceof InventarioError))error_log('AdminArticulosController: '.get_class($e).': '.$e->getMessage().' en '.$e->getFile().':'.$e->getLine());
             $codigo=$e instanceof InventarioError?$e->codigo:'';
             http_response_code(in_array($codigo,['ID_INVALIDO','FILTRO_INVALIDO'],true)?400:(in_array($codigo,['ARTICULO_INVALIDO','OFERTA_DENEGADA','VERSION_DENEGADA'],true)?404:($e instanceof InventarioError?403:500)));
             self::errorVista( $e instanceof InventarioError?self::mensaje($e):'No se pudo cargar la información. Recarga la página o vuelve al inicio.');
@@ -191,38 +191,6 @@ final class AdminArticulosController
         if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'){$pendiente=$_SESSION['_m6_identidad'][$ctx.':'.$id]??null;unset($_SESSION['_m6_identidad'][$ctx.':'.$id]);if(is_array($pendiente)){$alertas['error'][]=(string)$pendiente['error'];$identidad=array_replace($identidad,array_intersect_key((array)$pendiente['datos'],array_flip(['nombre','unidad','contenido_pieza','costo','activo'])));}}
         self::render('articulo',$f+['identidad'=>$identidad,'raw'=>$raw,'preview'=>$preview,'alertas'=>$alertas,'uso'=>A::dondeSeUsa($ctx,$id),'puedeInventarioVer'=>Auth::puede('inventario','ver',$ctx),'puedeInventarioEditar'=>Auth::puede('inventario','editar',$ctx),'borradorPendiente'=>(($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['accion']??'')!=='clasificar')]+self::opciones($ctx));
     }
-    public static function presentaciones(Router $router): void
-    {
-        $ctx=C::slug();C::exigir('menu','ver',$ctx);C::exigir('productos','ver',$ctx);$u=C::vendedora($ctx);$oferta=self::id();
-        $o=A::sql('SELECT p.nombre,o.precio,o.producto_id,o.tipo_venta,o.tipo_venta_estado FROM ofertas_producto o JOIN productos_oferta p ON p.oferta_id=o.id WHERE o.id=? AND o.unidad_id=?',[$oferta,$u])->get_result()->fetch_assoc();if(!$o){http_response_code(404);return;}
-        $lista=P::listar($ctx,$oferta);$p=null;$pid=0;
-        if(isset($_GET['presentacion'])){$pid=filter_var($_GET['presentacion'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$pid)throw new InventarioError('ID_INVALIDO','La presentación no es válida.');}foreach($lista as $h)if((int)$h['id']===$pid)$p=$h;
-        if($pid&&!$p){http_response_code(404);return;}
-        $raw=['clave'=>$p['clave']??'','nombre'=>$p['nombre']??'','precio'=>$p['precio']??$o['precio'],'activo'=>$p['activo']??0,'componentes'=>$p&&$p['version_id']?P::componentes((int)$p['version_id']):[]];$alertas=[];$preview=null;
-        if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
-            if(!self::csrf())return;C::exigir('menu','editar',$ctx,true);C::exigir('productos','editar',$ctx,true);
-            try{
-                $accion=self::valor($_POST['accion']??'');
-                if($accion==='origenes'){
-                    $r=AlmacenesConsumo::guardar($ctx,$oferta,is_array($_POST['origenes']??null)?$_POST['origenes']:[]);self::resultado($r);
-                    $resultado=bin2hex(random_bytes(16));
-                    $_SESSION['_m2_origenes'][$resultado]=['ctx'=>$ctx,'oferta'=>$oferta,'presentacion'=>$pid,'fecha'=>time()];
-                    foreach($_SESSION['_m2_origenes'] as $k=>$v)if(($v['fecha']??0)<time()-600)unset($_SESSION['_m2_origenes'][$k]);
-                    $params=['id'=>$oferta,'resultado'=>$resultado];if($pid)$params['presentacion']=$pid;
-                    $volver=\Services\Security\RetornoAdministrativo::autorizado($_GET['volver']??null,$ctx);if($volver)$params['volver']=$volver;
-                    header('Location: '.self::conRetorno(self::presentacionesBase($ctx).'?'.http_build_query($params).'#origenes'),true,303);return;
-                }
-                $raw=['clave'=>$_POST['presentacion_clave']??'','nombre'=>$_POST['nombre']??'','precio'=>$_POST['precio']??'','activo'=>isset($_POST['activo'])?1:0,'componentes'=>self::filas()];
-                $componentes=A::componentes($raw['componentes']);$preview=P::plan($u,$oferta,$componentes,[],false);
-                if($accion==='publicar'){$r=P::publicar($ctx,$oferta,$raw,self::revision(),self::valor($_POST['clave']??''),($_POST['confirmar']??'')==='1');self::resultado($r);$_SESSION['_m2_resultado'][(string)($_SERVER['PATH_INFO']??'').':'.(string)($_GET['id']??'')]='Cambios confirmados correctamente.';header('Location: '.self::conRetorno(self::presentacionesBase($ctx).'?id='.$oferta.'&presentacion='.$r['presentacion_id'].'&guardado=1'),true,303);return;}
-                if($accion!=='prever')throw new InventarioError('ACCION_INVALIDA','La acción no está disponible.');
-            }catch(\Throwable $e){http_response_code(422);$alertas['error'][]= $e instanceof InventarioError?self::mensaje($e):'No se pudo guardar la presentación. Revisa los datos.';}
-        }
-        $origenes=AlmacenesConsumo::paraFormulario($ctx,$oferta);
-        $configuracionComercial=\Services\Menu\ComposicionComercial::consultar($ctx,$oferta);
-        $recetaAnterior=$configuracionComercial['receta_id']?\Services\Menu\RecetasOferta::componentes($ctx,$oferta):[];
-        self::render('presentaciones',['oferta'=>$o,'ofertaId'=>$oferta,'configuracionComercial'=>$configuracionComercial,'recetaAnterior'=>$recetaAnterior,'presentaciones'=>$lista,'presentacion'=>$p,'raw'=>$raw,'preview'=>$preview,'alertas'=>$alertas,'origenes'=>$origenes,'basePresentaciones'=>self::presentacionesBase($ctx)]+self::opciones($ctx));
-    }
     private static function opciones(string $ctx): array
     {
         $u=C::unidad($ctx);$articulos=A::sql('SELECT id,nombre,unidad,activo FROM ingredientes ORDER BY nombre,id')->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -231,7 +199,7 @@ final class AdminArticulosController
     }
     private static function mensaje(InventarioError $e): string
     {
-        return $e->codigo==='PRODUCCION_PENDIENTE'?'Esta presentación requiere existencias terminadas. La configuración está disponible; la producción física todavía no está disponible.':$e->getMessage();
+        return $e->codigo==='PRODUCCION_PENDIENTE'?'Esta configuración requiere existencias terminadas. La producción física todavía no está disponible.':$e->getMessage();
     }
     private static function filas(): array { $v=$_POST['componentes']??[];if(!is_array($v)||count($v)>100)throw new InventarioError('COMPONENTES_INVALIDOS','Revisa la lista de componentes.');return array_values($v); }
     private static function id(): int {$id=filter_var($_GET['id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$id)throw new InventarioError('ID_INVALIDO','El recurso no es válido.');return $id;}
@@ -240,7 +208,6 @@ final class AdminArticulosController
     private static function resultado(array $r): void {if(empty($r['ok']))throw new InventarioError($r['codigo']??'OPERACION_RECHAZADA',$r['mensaje']??'No se confirmó la operación.');}
     private static function csrf(): bool {if(!is_string($_POST['m2_csrf']??null)||!hash_equals(self::token(C::slug()),$_POST['m2_csrf'])){http_response_code(403);self::errorVista('La sesión del formulario venció. Recarga la página.');return false;}return true;}
     private static function token(string $ctx): string {return hash_hmac('sha256','articulos:'.$ctx,AdminCsrfService::token());}
-    private static function presentacionesBase(string $ctx): string {return ($ctx==='restaurante'?'/admin':'/admin/'.$ctx).'/menu/presentaciones';}
     private static function conRetorno(string $url): string
     {
         $volver=\Services\Security\RetornoAdministrativo::autorizado($_GET['volver']??null,C::slug());if(!$volver)return $url;
@@ -253,11 +220,6 @@ final class AdminArticulosController
         $flashClave = (string)($_SERVER['PATH_INFO']??'').':'.(string)($_GET['id']??'');
         if (($_SERVER['REQUEST_METHOD']??'GET')==='GET') $mensajeExito=$_SESSION['_m2_resultado'][$flashClave]??null;
         unset($_SESSION['_m2_resultado'][$flashClave]);
-        $resultado=$_GET['resultado']??null;
-        if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&is_string($resultado)&&preg_match('/^[a-f0-9]{32}$/D',$resultado)){
-            $r=$_SESSION['_m2_origenes'][$resultado]??null;
-            if($r&&$r['ctx']===C::slug()&&$r['oferta']===(int)($_GET['id']??0)&&$r['presentacion']===(int)($_GET['presentacion']??0)&&$r['fecha']>=time()-600){$mensajeExito='Orígenes de consumo guardados correctamente.';unset($_SESSION['_m2_origenes'][$resultado]);}
-        }
         $data['mensajeExito']=$mensajeExito;
         $ctx=C::slug();$editar=Auth::puede('productos','editar',$ctx);$perfil=C::exigir('productos','ver',$ctx);$facultades=$perfil['ambitos']['global']['facultades']??[];
         $global=$ctx!=='global'||(Auth::puede('inventario','editar','global')&&in_array('catalogo.editar',$facultades,true));
@@ -270,8 +232,7 @@ final class AdminArticulosController
         $data['puedeProductos']=Auth::puede('productos','ver',$ctx);
         $data['puedeIdentidad']=$ctx==='global'&&Auth::puede('inventario','editar','global')&&in_array('catalogo.editar',$facultades,true);
         $data+=self::alta($ctx);
-        $comercial=str_starts_with($vista,'presentaciones');
-        AdminController::render('recetas/'.$vista,$data+['title'=>$comercial?'Presentaciones':'Artículos y preparaciones','topbarSection'=>($comercial?'Presentaciones':'Artículos y preparaciones').' · '.Contextos::NOMBRES[$ctx],'activeModule'=>$comercial?'menu':'productos','ctx'=>$ctx,'baseArticulos'=>A::base($ctx),'baseAlmacenes'=>AdminAlmacenesController::base($ctx),'puedeEditar'=>$editar&&$global,'puedeConfigurar'=>$configurar,'puedeInventario'=>Auth::puede('inventario','editar',$ctx),'csrf'=>self::token($ctx),'styles'=>['/build/css/admin/recetas.css','/build/css/admin/menu.css'],'scripts'=>['/build/js/admin/recipe-builder.js']]);
+        AdminController::render('recetas/'.$vista,$data+['title'=>'Artículos y preparaciones','topbarSection'=>'Artículos y preparaciones · '.Contextos::NOMBRES[$ctx],'activeModule'=>'productos','ctx'=>$ctx,'baseArticulos'=>A::base($ctx),'baseAlmacenes'=>AdminAlmacenesController::base($ctx),'puedeEditar'=>$editar&&$global,'puedeConfigurar'=>$configurar,'puedeInventario'=>Auth::puede('inventario','editar',$ctx),'csrf'=>self::token($ctx),'styles'=>['/build/css/admin/recetas.css','/build/css/admin/menu.css'],'scripts'=>['/build/js/admin/recipe-builder.js']]);
     }
     private static function errorVista(string $mensaje): void
     {

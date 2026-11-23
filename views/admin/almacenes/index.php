@@ -19,7 +19,15 @@ $almacenesEditables=$almacenesEditables??array_map(static fn($a)=>['almacen_id'=
 $proveedoresPorContexto=$proveedoresPorContexto??[];
 $almacenesAsociarForm=$articuloContextual?$almacenesDisponiblesAsociacion:$almacenesEditables;
 foreach($almacenesAsociarForm as $n=>$a)$almacenesAsociarForm[$n]['slug']=$a['slug']??$ctx;
-$entradables=static fn(array $i): array=>array_values(array_filter(array_merge(...array_map(static fn($ambito)=>array_map(static fn($x)=>$x+['slug'=>$ambito['slug']],in_array($ambito['slug'],$contextosEditables,true)?$ambito['almacenes']:[]),$i['ambitos']?:[[ 'slug'=>'','almacenes'=>[]]])),static fn($x)=>!empty($x['activo'])&&!empty($x['asociacion_activa'])));
+$entradables=static function(array $i) use($contextosEditables,$almacenesEditables): array {
+    $asociados=array_values(array_filter(array_merge(...array_map(static fn($ambito)=>array_map(static fn($x)=>$x+['slug'=>$ambito['slug']],in_array($ambito['slug'],$contextosEditables,true)?$ambito['almacenes']:[]),$i['ambitos']?:[[ 'slug'=>'','almacenes'=>[]]])),static fn($x)=>!empty($x['activo'])&&!empty($x['asociacion_activa'])));
+    // §20: la entrada asocia sola el artículo a un almacén propio donde aún no está, así
+    // que también se ofrecen esos (sin saldo). Una asociación desactivada no se ofrece.
+    $conocidos=[];foreach($i['ambitos']??[] as $ambito)foreach($ambito['almacenes']??[] as $x)$conocidos[(int)$x['almacen_id']]=true;
+    foreach($almacenesEditables as $w)if(!isset($conocidos[(int)$w['almacen_id']])&&in_array($w['slug'],$contextosEditables,true))
+        $asociados[]=['almacen_id'=>(int)$w['almacen_id'],'nombre'=>$w['nombre'],'slug'=>$w['slug'],'saldo'=>'0.000','saldo_piezas'=>null,'minimo'=>'0.000','version'=>0,'activo'=>1,'asociacion_activa'=>1,'nueva'=>true];
+    return $asociados;
+};
 $puedeAsociarContextual=$puedeEditar&&(!$articuloContextual||(int)$articuloContextual['activo']===1);
 $seleccionados=isset($filtros['almacen_ids'])?(array)$filtros['almacen_ids']:(isset($filtros['almacen_id'])?[(int)$filtros['almacen_id']]:array_column(array_filter($opcionesAlmacen,static fn($a)=>empty($filtros['negocio'])||$a['slug']===$filtros['negocio']),'almacen_id'));
 $seleccionados=array_map('intval',$seleccionados);
@@ -60,7 +68,9 @@ $transferencias=$transferencias??[];$contrapartes=$contrapartes??[];$catalogoTra
     </div>
     <?php endif; ?>
   </header>
-  <?php include __DIR__.'/../partials/alertas.php'; ?>
+  <?php /* Con la bandeja de faltantes abierta, el aviso de la conciliación se muestra sólo en su
+     modal (_faltantes.php lo incluye); repetirlo aquí lo duplicaba detrás del diálogo. */
+  if($vista!=='faltantes')include __DIR__.'/../partials/alertas.php'; ?>
   <?php /* Lo urgente va antes que el filtro: una venta salió sin saldo y alguien tiene
      que declarar de dónde. El enlace carga la bandeja (sólo se consulta en esa vista). */
   $faltantesPendientes=(int)($faltantesPendientes??0); $faltantesConsolidado=!empty($faltantesConsolidado); if($faltantesPendientes>0): ?>
@@ -143,7 +153,7 @@ $transferencias=$transferencias??[];$contrapartes=$contrapartes??[];$catalogoTra
       <?php /* Proveedores es su propia pantalla (también en el menú lateral): quien
          surte los almacenes se consulta junto a sus movimientos. */ ?>
       <a class="admin-btn admin-btn--secondary admin-btn--small" href="<?php echo $esc($proveedoresUrl??($base.'/proveedores')); ?>"><?php echo admin_icon('proveedores',16); ?> Proveedores</a>
-      <button type="button" class="admin-btn admin-btn--secondary admin-btn--small" data-admin-modal-open="almacen-transferencias"><?php echo admin_icon('transferencias',16); ?> Transferencias<?php if($pendientes>0): ?> <span class="almacen-tools__meta"><span class="admin-num"><?php echo $pendientes; ?></span> <?php echo $pendientes===1?'pendiente':'pendientes'; ?></span><?php endif; ?></button>
+      <button type="button" class="admin-btn admin-btn--secondary admin-btn--small<?php echo $pendientes>0?' almacen-tools__btn--pendiente':''; ?>" data-admin-modal-open="almacen-transferencias"><?php echo admin_icon('transferencias',16); ?> Transferencias<?php if($pendientes>0): ?> <span class="almacen-tools__meta"><span class="admin-num"><?php echo $pendientes; ?></span> <?php echo $pendientes===1?'pendiente':'pendientes'; ?></span><?php endif; ?></button>
       <button type="button" class="admin-btn admin-btn--secondary admin-btn--small" data-admin-modal-open="almacen-config"><?php echo admin_icon('configuration',16); ?> <?php echo $puedeCrearAlmacen?'Crear o configurar almacenes':($puedeEditar?'Configurar almacenes':'Ver almacenes'); ?></button>
     </div>
   </div>
@@ -215,9 +225,10 @@ $transferencias=$transferencias??[];$contrapartes=$contrapartes??[];$catalogoTra
       <button type="button" class="almacen-more" popovertarget="<?php echo $menuId; ?>" aria-controls="<?php echo $menuId; ?>" aria-expanded="false" data-row-menu-trigger>Más<span class="admin-visually-hidden"> acciones: <?php echo $esc($i['nombre']); ?></span><?php echo admin_icon('chevron-abajo',16); ?></button>
       <div class="almacen-menu" id="<?php echo $menuId; ?>" popover data-row-menu>
         <p class="almacen-menu__titulo"><?php echo $esc($i['nombre']); ?></p>
-        <?php if($operables||($asociable&&$propiasFila)): ?><div class="almacen-menu__grupo" role="group" aria-label="Asociación">
+        <?php /* §20: una entrada ya asocia sola; asociar a mano queda para fijar un mínimo sin recibir nada. */ ?>
+        <?php if($operables||$asociable): ?><div class="almacen-menu__grupo" role="group" aria-label="Asociación">
           <?php if($operables): ?><button type="button" class="almacen-menu__item" data-admin-modal-open="articulo-<?php echo $artId; ?>-configurar"><?php echo admin_icon('configuration',16); ?><span>Configurar asociación<small>Mínimo y estado en cada almacén</small></span></button><?php endif; ?>
-          <?php if($asociable&&$propiasFila): ?><a class="almacen-menu__item" href="<?php echo $esc($asociarUrl); ?>"><?php echo admin_icon('inventario',16); ?><span>Asociar a otro almacén<small>Empieza sin saldo</small></span></a><?php endif; ?>
+          <?php if($asociable): ?><a class="almacen-menu__item" href="<?php echo $esc($asociarUrl); ?>"><?php echo admin_icon('inventario',16); ?><span><?php echo $propiasFila?'Asociar a otro almacén':'Asociar a un almacén'; ?><small>Empieza sin saldo; una entrada también lo asocia</small></span></a><?php endif; ?>
         </div><?php endif; ?>
         <div class="almacen-menu__grupo" role="group" aria-label="Consulta">
           <?php if($verFicha): ?><a class="almacen-menu__item" href="<?= $esc(\Services\Inventory\Articulos::base($ctx).'/editar?id='.$artId) ?>"><?php echo admin_icon('variantes',16); ?><span>Capacidades y elaboración</span></a><?php endif; ?>

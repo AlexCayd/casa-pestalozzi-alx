@@ -82,13 +82,12 @@ m12Pruebas(static function (mysqli $db, string $root, callable $afirmar): void {
     $sufijo=bin2hex(random_bytes(5));
     $rest=a3Destino($db,'restaurante');$pan=a3Destino($db,'panaderia');
     $candidato=(int)$db->query('SELECT id FROM ofertas_producto WHERE unidad_id=2 ORDER BY id LIMIT 1')->fetch_row()[0];
-    $presentacionesAntes=$db->query('SELECT * FROM presentacion_versiones ORDER BY id')->fetch_all(MYSQLI_ASSOC);
     $recetaAntes=$db->query('SELECT * FROM receta_componentes WHERE unidad_id=2 ORDER BY id')->fetch_all(MYSQLI_ASSOC);
     $tiposVistaAntes=$db->query("SELECT COLUMN_NAME,DATA_TYPE,COLUMN_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,NUMERIC_PRECISION,NUMERIC_SCALE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='productos_oferta' ORDER BY ORDINAL_POSITION")->fetch_all(MYSQLI_ASSOC);
     $productosAntes=array_map('intval',array_column($db->query('SELECT id FROM productos ORDER BY id')->fetch_all(MYSQLI_ASSOC),'id'));
     $ofertasAntes=$db->query('SELECT id,producto_id,unidad_id FROM ofertas_producto ORDER BY id')->fetch_all(MYSQLI_ASSOC);
     $referenciasAntes=$db->query('SELECT id,ticket_id,unidad_id,oferta_id,producto_id,nombre,precio FROM ticket_items ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $tablasM2=['recetas','oferta_presentaciones','presentacion_versiones','presentacion_componentes','receta_origen_casa'];
+    $tablasM2=['recetas','receta_origen_casa'];
     $m2Antes=[];foreach($tablasM2 as $tabla)$m2Antes[$tabla]=$db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC);
 
     // Una fila histórica enlaza el snapshot del ticket con sus claves compuestas.
@@ -96,7 +95,7 @@ m12Pruebas(static function (mysqli $db, string $root, callable $afirmar): void {
     $referenciasAntes=$db->query('SELECT id,ticket_id,unidad_id,oferta_id,producto_id,nombre,precio FROM ticket_items ORDER BY id')->fetch_all(MYSQLI_ASSOC);
     $productosAntes=array_map('intval',array_column($db->query('SELECT id FROM productos ORDER BY id')->fetch_all(MYSQLI_ASSOC),'id'));
     $ofertasAntes=$db->query('SELECT id,producto_id,unidad_id FROM ofertas_producto ORDER BY id')->fetch_all(MYSQLI_ASSOC);
-    $legacyTables=['producto_estandares','producto_publicaciones','oferta_personalizaciones','producto_cambios_locales','recetas_casa','receta_casa_versiones','receta_casa_componentes','receta_origen_casa','presentacion_estandares'];
+    $legacyTables=['producto_estandares','producto_publicaciones','oferta_personalizaciones','producto_cambios_locales','recetas_casa','receta_casa_versiones','receta_casa_componentes','receta_origen_casa'];
     $legacyAntes=[];foreach($legacyTables as $tabla)$legacyAntes[$tabla]=$db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC);
 
     // El corte estricto detecta una divergencia deliberada y conserva la vista vieja.
@@ -126,7 +125,6 @@ m12Pruebas(static function (mysqli $db, string $root, callable $afirmar): void {
     $afirmar($productosDespues===$productosAntes&&$ofertasDespues===$ofertasAntes,'La migración conserva IDs y relaciones técnicas de productos y ofertas.');
     $idsTicketDespues=array_map(static fn(array $r):int=>(int)$r['id'],$ticketsDespues);
     $afirmar($ticketsDespues===$referenciasAntes&&in_array((int)$ticketPreCorte['id'],$idsTicketDespues,true),'La migración conserva las referencias y snapshots históricos del ticket.');
-    $afirmar($db->query('SELECT * FROM presentacion_versiones ORDER BY id')->fetch_all(MYSQLI_ASSOC)===$presentacionesAntes,'Las versiones de presentaciones conservan sus filas al cambiar productos_oferta.');
     $afirmar($db->query('SELECT * FROM receta_componentes WHERE unidad_id=2 ORDER BY id')->fetch_all(MYSQLI_ASSOC)===$recetaAntes,'Los componentes de recetas conservan sus filas al cambiar productos_oferta.');
     foreach($tablasM2 as $tabla)$afirmar($db->query("SELECT * FROM {$tabla} ORDER BY 1")->fetch_all(MYSQLI_ASSOC)===$m2Antes[$tabla],"La migración no cambia registros de {$tabla}.");
     $tiposVistaDespues=$db->query("SELECT COLUMN_NAME,DATA_TYPE,COLUMN_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,NUMERIC_PRECISION,NUMERIC_SCALE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='productos_oferta' ORDER BY ORDINAL_POSITION")->fetch_all(MYSQLI_ASSOC);

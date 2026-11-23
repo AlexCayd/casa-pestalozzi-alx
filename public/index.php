@@ -512,17 +512,13 @@ $router->notFound([ErrorController::class, 'noEncontrado']);
 
 $router->get('/admin/panaderia/menu/variantes',[AdminMenuController::class,'variantes']);
 $router->post('/admin/panaderia/api/menu/variantes',[AdminMenuController::class,'guardarVariantes']);
-// M2: las mismas vistas de artículos y presentaciones se parametrizan por contexto.
+// M2: las mismas vistas de artículos se parametrizan por contexto.
 foreach (['restaurante','global','panaderia'] as $ambitoM2) {
     $baseM2=$ambitoM2==='restaurante'?'/admin':'/admin/'.$ambitoM2;
     $router->get($baseM2.'/recetas/articulos',[\Controllers\AdminArticulosController::class,'despachar']);
     $router->post($baseM2.'/recetas/articulos',[\Controllers\AdminArticulosController::class,'despachar']);
     $router->get($baseM2.'/recetas/articulos/editar',[\Controllers\AdminArticulosController::class,'despachar']);
     $router->post($baseM2.'/recetas/articulos/editar',[\Controllers\AdminArticulosController::class,'despachar']);
-    if($ambitoM2!=='global'){
-        $router->get($baseM2.'/menu/presentaciones',[\Controllers\AdminArticulosController::class,'despachar']);
-        $router->post($baseM2.'/menu/presentaciones',[\Controllers\AdminArticulosController::class,'despachar']);
-    }
 }
 
 $router->comprobarRutas();

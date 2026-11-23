@@ -328,7 +328,7 @@
     </form>
     <?php endif; ?>
 
-    <?php if ($menuContexto === 'panaderia') : ?><p class="admin-field__hint"><?php echo number_format($resSinReceta); ?> oferta(s) sin receta. Puedes configurar recetas, artículos y presentaciones. La producción física y el punto de venta todavía no están disponibles.</p><?php endif; ?>
+    <?php if ($menuContexto === 'panaderia') : ?><p class="admin-field__hint"><?php echo number_format($resSinReceta); ?> oferta(s) sin receta. Puedes configurar recetas y artículos. La producción física y el punto de venta todavía no están disponibles.</p><?php endif; ?>
     <?php /* Cabecera del listado: dos tarjetas-filtro y el buscador en UNA fila.
              Las tarjetas eran dos cajas anchas con un número cada una; ahora
              dicen cuánto falta —«30 de 107 con receta» y su barra— y, al

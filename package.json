@@ -44,6 +44,7 @@
     "test:menu:a4:db": "php scripts/tests/run-menu-a4.php",
     "test:tipo-venta:db": "php scripts/tests/run-tipo-venta.php",
     "test:faltantes:db": "php scripts/tests/run-faltantes.php && php scripts/tests/run-faltantes-vista-db.php",
+    "test:almacen-area:db": "php scripts/tests/run-almacen-area.php",
     "test:range-picker": "node scripts/tests/run-range-picker.cjs"
   },
   "author": "",

@@ -284,14 +284,14 @@ HTML GET/POST contextual con sesión, membresía, CSRF y permisos recargados:
 |---|---|
 | `/admin[/global|/panaderia]/recetas/articulos` | Catálogo operativo compartido; asociación manual de preparación antigua por IDs |
 | `/admin[/global|/panaderia]/recetas/articulos/editar?id=…` | ID de artículo; configurar capacidades, prever y publicar versión inmutable con revisión/huella/confirmación/clave |
-| `/admin[/panaderia]/menu/presentaciones?id=…` | ID de oferta local; composición/precio versionados y orígenes propios |
+| `/admin[/panaderia]/recetas/editar?id=…` | ID de oferta local; receta única versionada (`comp[]`, `comp_cant[]`) y, en `/recetas/almacenes`, almacenes de consumo |
 | `/admin/panaderia/menu/variantes?id=…` | Mismo editor y DTO de opciones contextual |
 | `POST /admin/panaderia/api/menu/variantes` | JSON; CSRF ligado a Panadería, política separada de precio y composición |
 
 Los corchetes representan alternativas de prefijo, no rutas literales. IDs
 inexistentes/ajenos se rechazan; no permiten seleccionar otra unidad del formulario.
-El POST de comanda Restaurante admite `presentacion_id` por línea; es obligatorio
-si la oferta tiene presentaciones configuradas. La respuesta conserva el contrato
-comercial existente. El precio se calcula en servidor. Snapshot operativo y ledger
+El POST de comanda Restaurante vende la oferta con su receta única: no admite
+presentaciones (un `presentacion_id` enviado se ignora) y el precio es el de la
+oferta más sus variantes. La respuesta conserva el contrato comercial existente. El precio se calcula en servidor. Snapshot operativo y ledger
 se confirman juntos; cancelar conserva la compensación histórica. Esta ampliación
 no habilita APIs de venta, cobro ni POS de Panadería.

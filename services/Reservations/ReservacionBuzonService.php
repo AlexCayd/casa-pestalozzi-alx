@@ -339,7 +339,7 @@ final class ReservacionBuzonService
                                       'reservacion_sin_asignacion_proxima',
                                       'reservacion_grupo_grande')
                       AND bn.cerrada_at IS NULL" . self::unidadSql('bn') . "
-                )" . self::unidadSql('r') . "
+                )) " . self::unidadSql('r') . "
              GROUP BY r.id, r.nombre, r.contacto_tipo, r.contacto, r.fecha, r.hora,
                       r.comensales, r.estado, r.hold_expires_at, r.origen,
                       r.created_at, r.updated_at

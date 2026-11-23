@@ -23,7 +23,7 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a)use($extensionM11
     $a($biblioteca['tipo']==='modulos'&&!in_array('menu',$biblioteca['modulos'],true),'La biblioteca Global conserva sus permisos sin reactivar el módulo comercial Menú.');
     $a(Services\Security\Permisos::clasificarDirecto('/admin/global/productos')['tipo']==='solo_sistema','La ruta histórica Global de Productos de la casa no queda operativa.');
     $a(!method_exists(Services\Menu\Ofertas::class,'crear'),'No existe escritor para asociar una oferta a otro negocio.');
-    $a(!method_exists(Services\Menu\PresentacionesOferta::class,'publicarEstandar'),'No existe publicación de presentaciones comerciales desde Global.');
+    $a(!class_exists('Services\Menu\PresentacionesOferta'),'Presentaciones retiradas: un platillo tiene una sola receta.');
     $a(!method_exists(Controllers\AdminMenuController::class,'globalIndex')&&!method_exists(Controllers\AdminMenuController::class,'globalEdit'),'No existe administración Global del menú.');
 
     $archivosRetirados=[
@@ -33,10 +33,12 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a)use($extensionM11
         'views/admin/menu/casa-form.php','views/admin/menu/casa-receta.php',
         'views/admin/menu/casa-receta-local.php','views/admin/menu/casa-recetario.php',
         'views/admin/recetas/presentaciones-global.php','src/js/admin/menu/casa.js',
+        'views/admin/recetas/presentaciones.php','services/Menu/PresentacionesOferta.php',
+        'views/admin/recetas/_impacto-presentacion-oficial.php',
     ];
     foreach($archivosRetirados as $rel)$a(!is_file($root.'/'.$rel),'Archivo operativo retirado: '.$rel);
     $rutas=file_get_contents($root.'/public/index.php');
-    foreach(['/admin/global/productos','/admin/menu/casa-receta','/admin/panaderia/menu/casa-receta','/admin/global/recetas','/admin/global/productos/presentaciones'] as $ruta)
+    foreach(['/admin/global/productos','/admin/menu/casa-receta','/admin/panaderia/menu/casa-receta','/admin/global/recetas','/admin/global/productos/presentaciones','/menu/presentaciones'] as $ruta)
         $a(!str_contains($rutas,$ruta),'Ruta antigua no está registrada: '.$ruta);
     $a(Services\Security\RetornoAdministrativo::validar('/admin/menu/casa-receta?id=1402','restaurante',static fn()=>true)===null,'El retorno rechaza rutas antiguas de recetas de la casa.');
     $a(Services\Security\RetornoAdministrativo::validar('/admin/global/productos/edit?id=1201','global',static fn()=>true)===null,'El retorno rechaza rutas antiguas del catálogo comercial.');
@@ -44,7 +46,7 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a)use($extensionM11
     $a(!str_contains($composicion,"'casa'")&&!str_contains($composicion,'ProductosCasa'),'La composición comercial no expone el modo casa.');
 
     $modulos=['controllers','classes','models','services','public','src','views'];
-    $prohibidos=['ProductosCasa::','RecetasCasa::','CatalogoComercial::','presentacion_estandares'];
+    $prohibidos=['ProductosCasa::','RecetasCasa::','CatalogoComercial::','presentacion_estandares','PresentacionesOferta','oferta_presentaciones','presentacion_versiones','presentacion_componentes','presentacion_version_id'];
     foreach($modulos as $modulo){
         $base=$root.'/'.$modulo;
         $archivos=is_file($base)?[$base]:new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base,FilesystemIterator::SKIP_DOTS));
@@ -116,7 +118,8 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a)use($extensionM11
     $a($enMenuPan,'El menú administrativo de Panadería lee su producto comercial local.');
     $a((int)$db->execute_query('SELECT COUNT(*) FROM recetas WHERE oferta_id=? AND unidad_id=?',[$ofertaNuevaRest,$unidadRest])->fetch_row()[0]===0,'Crear un producto no inventa una receta.');
     $sin=Services\Security\ContextoNegocio::en('restaurante',static fn()=>Services\Menu\ComposicionComercial::consultar('restaurante',$ofertaNuevaRest));
-    $a($sin['modo']==='sin'&&str_contains($sin['texto'],'Sin composición.'),'La ficha comunica claramente que el producto aún no tiene composición.');
+    $a($sin['modo']==='sin'&&str_contains($sin['texto'],'Sin receta.'),'La ficha comunica claramente que el producto aún no tiene receta.');
+    $a(str_ends_with((string)$sin['url'],'/recetas/editar?id='.$ofertaNuevaRest),'Sin receta, la ficha lleva al editor de la receta única.');
 
     // Editar la oferta 3B heredada actualiza A3 y precio local, nunca la identidad técnica ni el otro negocio.
     $ofertaRest=(int)$db->execute_query('SELECT id FROM ofertas_producto WHERE id=1402 AND unidad_id=?',[$unidadRest])->fetch_row()[0];
@@ -171,25 +174,8 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a)use($extensionM11
     $stockTrasReintento=$db->query('SELECT almacen_id,articulo_id,saldo FROM almacen_articulos WHERE unidad_id=2 AND almacen_id=1002 AND articulo_id IN(1001,1002) ORDER BY articulo_id')->fetch_all(MYSQLI_ASSOC);
     $a(!empty($reintentoCancelacion['ok'])&&!empty($reintentoCancelacion['idempotente'])&&$movimientosTrasReintento===$movimientosCancelacion&&$stockTrasReintento===$stockDespues,'Repetir una cancelación no duplica movimientos ni revierte existencias otra vez.');
 
-    // Una presentación marcada históricamente como estándar se puede vender por su propia versión local.
-    $db->execute_query('INSERT INTO oferta_presentaciones(oferta_id,unidad_id,clave,nombre,activo) VALUES(?,2,\'a4-heredada\',\'Presentación heredada A4\',0)',[$ofertaRest]);
-    $presentacion=(int)$db->insert_id;
-    $db->execute_query('INSERT INTO presentacion_versiones(presentacion_id,oferta_id,unidad_id,version,precio,publicada,usuario_id) VALUES(?,?,2,1,\'90.25\',0,?)',[$presentacion,$ofertaRest,(int)$_SESSION['id']]);
-    $versionPresentacion=(int)$db->insert_id;
-    $db->execute_query("INSERT INTO presentacion_componentes(version_id,articulo_id,cantidad,unidad,modalidad,etapa) VALUES(?,1001,'1.000','g','almacenado','servicio')",[$versionPresentacion]);
-    $db->execute_query('INSERT INTO presentacion_estandares(version_id,publicacion_producto_id,configuracion) VALUES(?,?,?)',[$versionPresentacion,1401,json_encode(['clave'=>'a4-heredada','precio'=>'90.25','heredada'=>true],JSON_THROW_ON_ERROR)]);
-    $db->execute_query('UPDATE presentacion_versiones SET publicada=1 WHERE id=?',[$versionPresentacion]);
-    $db->execute_query('UPDATE oferta_presentaciones SET activo=1 WHERE id=?',[$presentacion]);
-    $ventaPreparada=Services\Menu\PresentacionesOferta::paraVenta('restaurante',$ofertaRest,$presentacion,[],1);
-    $a((int)$ventaPreparada['version']['id']===$versionPresentacion,'Una presentación con estándar histórico es válida sin consultarlo para autorizar la venta.');
-    $legacyTables=['producto_estandares','producto_publicaciones','oferta_personalizaciones','producto_cambios_locales','recetas_casa','receta_casa_versiones','receta_casa_componentes','receta_casa_composiciones','receta_origen_casa','presentacion_estandares'];
+    $legacyTables=['producto_estandares','producto_publicaciones','oferta_personalizaciones','producto_cambios_locales','recetas_casa','receta_casa_versiones','receta_casa_componentes','receta_casa_composiciones','receta_origen_casa'];
     $legacyBefore=[];foreach($legacyTables as $tabla)$legacyBefore[$tabla]=$columnas($tabla);
-    $ventaPresentacion=Services\Pos\Comercial::enviarComanda($ticketReceta,[['oferta_id'=>$ofertaRest,'presentacion_id'=>$presentacion,'cantidad'=>1]],'a4_presentacion_heredada_01','restaurante');
-    $a(!empty($ventaPresentacion['ok']),'POS vende la presentación heredada.');
-    $itemPresentacion=(int)$ventaPresentacion['item_ids'][0];
-    $resolucionAntes=$db->execute_query('SELECT * FROM ticket_item_resoluciones WHERE ticket_item_id=?',[$itemPresentacion])->fetch_assoc();
-    $a((int)$resolucionAntes['presentacion_version_id']===$versionPresentacion,'El snapshot del ticket fija la versión heredada vendida.');
-    $a(Services\Pos\Comercial::cancelarItem($itemPresentacion,'restaurante')['ok']??false,'La cancelación de presentación se completa.');
 
     $ticketsAntesEdicion=$db->execute_query('SELECT * FROM ticket_items WHERE ticket_id=? ORDER BY id',[$ticketReceta])->fetch_all(MYSQLI_ASSOC);
     $componentesNuevos=[['tipo'=>'ingrediente','ref_id'=>1001,'cantidad'=>'12.000']];
@@ -200,10 +186,8 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a)use($extensionM11
     $a($db->execute_query('SELECT receta_id,version_id FROM receta_origen_casa WHERE receta_id=?',[$recetaVieja])->fetch_assoc()===$origenAntes,'La fila de origen heredada permanece intacta.');
     $a($db->execute_query('SELECT * FROM receta_componentes WHERE receta_id=? ORDER BY id',[$recetaVieja])->fetch_all(MYSQLI_ASSOC)===$componentesAntes,'Los componentes de la receta anterior no se sobrescriben.');
     $a($db->execute_query('SELECT * FROM ticket_items WHERE ticket_id=? ORDER BY id',[$ticketReceta])->fetch_all(MYSQLI_ASSOC)===$ticketsAntesEdicion,'Editar la receta no modifica snapshots ni tickets anteriores.');
-    $a($db->execute_query('SELECT * FROM ticket_item_resoluciones WHERE ticket_item_id=?',[$itemPresentacion])->fetch_assoc()===$resolucionAntes,'El snapshot de presentación permanece inmutable después de editar la receta.');
     foreach($legacyTables as $tabla)$a($columnas($tabla)===$legacyBefore[$tabla],'A4 no borra ni modifica datos históricos en '.$tabla.'.');
     $no(fn()=>$db->execute_query('UPDATE receta_casa_versiones SET rendimiento=\'9.000\' WHERE id=?',[$origenAntes['version_id']]),'Los triggers mantienen inmutable el estándar heredado publicado.');
-    $no(fn()=>$db->execute_query('UPDATE presentacion_estandares SET configuracion=JSON_OBJECT() WHERE version_id=?',[$versionPresentacion]),'El trigger conserva inmutable la referencia histórica de presentación.');
 
     // Los precios de opciones son del Menú; cambiar ajustes de receta exige Artículos.
     $menuSolo=FixtureAutorizacion3B::usuario($db,'a4_menu_solo',['restaurante'=>['permisos'=>['menu'=>'editar']]]);

@@ -80,8 +80,7 @@
         </div>
         <div class="admin-actions">
             <a class="admin-btn admin-btn--secondary" href="<?= htmlspecialchars(($recetasContexto==='restaurante'?'/admin':'/admin/'.$recetasContexto).'/recetas/articulos',ENT_QUOTES,'UTF-8') ?>">Artículos y preparaciones</a>
-            <a class="admin-btn admin-btn--tinted admin-btn--tinted-azul" href="<?= htmlspecialchars($recetasSubBase,ENT_QUOTES,'UTF-8') ?>">Preparaciones anteriores</a>
-            <?php if (\Classes\Auth::puede('inventario', 'ver', $recetasContexto)): ?><a class="admin-btn admin-btn--tinted admin-btn--tinted-verde" href="<?= htmlspecialchars(($recetasContexto==='restaurante'?'/admin':'/admin/'.$recetasContexto).'/almacenes',ENT_QUOTES,'UTF-8') ?>">Almacenes</a><?php endif; ?>
+            <?php if (!empty($hayPreparacionesAnteriores)): ?><a class="admin-btn admin-btn--secondary" href="<?= htmlspecialchars($recetasSubBase,ENT_QUOTES,'UTF-8') ?>">Preparaciones anteriores</a><?php endif; ?>
             <?php if (\Classes\Auth::puede('menu', 'editar', $recetasContexto)): ?><a class="admin-btn admin-btn--primary admin-create-button" href="<?= htmlspecialchars($recetaMenuBase.'/create',ENT_QUOTES,'UTF-8') ?>">
                 <svg class="admin-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                 <span>Nuevo producto</span>

@@ -10,7 +10,7 @@ $db=new mysqli($_ENV['DB_HOST'],$_ENV['DB_USER'],$_ENV['DB_PASS'],$base,(int)($_
 $mark=$db->query('SELECT entorno,propietario_token FROM instalacion_desarrollo WHERE id=1')->fetch_assoc();$owner=$db->query('SELECT token FROM _cp_multinegocio_owner')->fetch_row()[0];
 if(($mark['entorno']??'')!=='test'||!hash_equals((string)$mark['propietario_token'],(string)$owner))throw new RuntimeException('Base fuera del harness.');
 use Services\Security\ContextoNegocio as C;
-use Services\Menu\PresentacionesOferta as P;
+use Services\Menu\RecetasOferta;
 $n=0;$clients=[];$permisosAntes=[];$a=static function(bool $ok,string $m)use(&$n){if(!$ok)throw new RuntimeException($m);$n++;};
 $valid=static fn($r)=>$r['status']===200&&!preg_match('/Fatal error|Warning:|Uncaught /',$r['body']);
 try{
@@ -24,28 +24,26 @@ try{
   $db->execute_query('INSERT INTO productos(nombre) VALUES(?)',['Producto UX2 '.ucfirst($ctx)]);$producto=(int)$db->insert_id;
   $db->execute_query('INSERT INTO ofertas_producto(producto_id,unidad_id,categoria_id,precio,area_id,activo) VALUES(?,?,?,?,?,0)',[$producto,$u,$o['categoria_id'],'50.00',$o['area_id']]);$oferta=(int)$db->insert_id;
   $db->execute_query('INSERT INTO oferta_datos_comerciales(oferta_id,nombre,descripcion,img) VALUES(?,?,?,NULL)',[$oferta,'Producto UX2 '.ucfirst($ctx),'Oferta local sintética del recorrido']);
-  $ids=[];foreach(['pieza','doble'] as $clave){$r=P::publicar($ctx,$oferta,['clave'=>$clave,'nombre'=>ucfirst($clave),'precio'=>'50.00','activo'=>0,'componentes'=>[['articulo_id'=>1001,'cantidad'=>'10.000','unidad'=>'g','modalidad'=>'almacenado']]],0,'ux2_'.bin2hex(random_bytes(16)),true);$a(!empty($r['ok']),'Preparación sintética fuera de venta');$ids[]=(int)$r['presentacion_id'];}
-  $casos[$ctx]=['oferta'=>$oferta,'presentaciones'=>$ids];
+  // Un platillo tiene una sola receta (sin presentaciones).
+  $r=RecetasOferta::guardar($ctx,$oferta,[['tipo'=>'ingrediente','ref_id'=>1001,'cantidad'=>'10.000','version_receta_id'=>null]]);$a(!empty($r['ok']),'Receta sintética fuera de venta');
+  $casos[$ctx]=['oferta'=>$oferta,'nombre'=>'Producto UX2 '.ucfirst($ctx)];
  }
  // Solo las cuentas de esta base identificada: perfiles de prueba, sin facultades Global.
  foreach(['global','restaurante','panaderia'] as $ctx)foreach(['lectura'=>'ver','operador'=>'editar'] as $tipo=>$nivel){$cuenta=$f['cuentas'][$tipo.'_'.$ctx];$u=C::unidad($ctx);$antes=$db->execute_query('SELECT nivel FROM usuario_unidad_permisos WHERE usuario_id=? AND unidad_id=? AND modulo=?',[$cuenta['id'],$u,'productos'])->fetch_row();$permisosAntes[]=[$cuenta['id'],$u,$antes[0]??null];$db->execute_query('INSERT INTO usuario_unidad_permisos(usuario_id,unidad_id,modulo,nivel) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE nivel=VALUES(nivel)',[$cuenta['id'],$u,'productos',$nivel]);}
  session_destroy();
  $admin=new ClienteInstalacion3E();$clients[]=$admin;$admin->login(['username'=>'admin_demo','password'=>$_ENV['DEV_SUPERADMIN_PASSWORD']]);
  foreach($casos as $ctx=>$caso){
-  $prefix=$ctx==='restaurante'?'/admin':'/admin/'.$ctx;$volver=$prefix.'/menu?q=UX2&page=2';$urls=[];
-  foreach($caso['presentaciones'] as $pid){
-   $path=$prefix.'/menu/presentaciones?'.http_build_query(['id'=>$caso['oferta'],'presentacion'=>$pid,'volver'=>$volver]);$page=$admin->request('GET',$path);$a($valid($page),'Abrir presentación seleccionada');
-   $datos=ClienteInstalacion3E::form($page['body'],'origenes');$datos['origenes']=[1001=>$ctx==='panaderia'?1003:1002];$r=$admin->request('POST',$path,$datos);$a($r['status']===303,'Guardar orígenes mediante PRG');
-   parse_str(parse_url($r['location'],PHP_URL_QUERY),$q);$a((int)$q['presentacion']===$pid&&(int)$q['id']===$caso['oferta']&&$q['volver']===$volver&&str_ends_with($r['location'],'#origenes'),'Conservar oferta, presentación, filtro y sección');$urls[]=$r['location'];
-  }
-  // Guardados en dos recorridos antes de consumir sus resultados.
-  foreach(array_reverse($urls) as $url){$page=$admin->request('GET',$url);$a($valid($page)&&str_contains($page['body'],'Orígenes de consumo guardados correctamente.'),'Resultado correcto en cada pestaña');$a(!str_contains($admin->request('GET',$url)['body'],'Orígenes de consumo guardados correctamente.'),'Resultado de un solo uso');}
-  $path=$prefix.'/menu/presentaciones?id='.$caso['oferta'];
-  $editar=$prefix.'/menu/edit?'.http_build_query(['id'=>$caso['oferta'],'volver'=>$volver]);
-  $page=$admin->request('GET',$path.'&volver='.urlencode($editar));$xp=ClienteInstalacion3E::dom($page['body']);$a($xp->query('//a[@href="'.$editar.'" and normalize-space(.)="Volver al producto"]')->length===1,'Retorno al producto sin duplicar la ficha en la cadena');
-  $a($admin->request('GET',$path.'&presentacion[]=1')['status']===400,'Presentación estructurada rechazada');
-  $otro=$casos[$ctx==='panaderia'?'restaurante':'panaderia']['presentaciones'][0];$a($admin->request('GET',$path.'&presentacion='.$otro)['status']===404,'Presentación ajena rechazada');
-  foreach(['https://example.com','/admin/global/productos','/admin/menu/edit?id=999999'] as $bad){$page=$admin->request('GET',$path.'&volver='.urlencode($bad));$xp=ClienteInstalacion3E::dom($page['body']);$a($xp->query('//a[@href="'.$bad.'"]')->length===0,'Retorno inseguro omitido');}
+  $prefix=$ctx==='restaurante'?'/admin':'/admin/'.$ctx;$volver=$prefix.'/menu?q=UX2&page=2';
+  $path=$prefix.'/recetas/editar?'.http_build_query(['id'=>$caso['oferta'],'volver'=>$volver]);$page=$admin->request('GET',$path);
+  $a($valid($page)&&str_contains($page['body'],$caso['nombre'])&&!str_contains($page['body'],'/menu/presentaciones'),'Abrir la receta única del producto '.$ctx);
+  $xp=ClienteInstalacion3E::dom($page['body']);$a($xp->query('//a[@href="'.$volver.'"]')->length>=1,'«Volver» conserva el filtro del menú del ámbito '.$ctx);
+  $almacen=$xp->query('//select[@name="almacen[1001]"]/option[@value!=""]/@value')->item(0)?->nodeValue;$a($almacen!==null,'El editor ofrece el almacén de consumo '.$ctx);
+  $r=$admin->request('POST',$prefix.'/recetas/almacenes?id='.$caso['oferta'].'&volver='.rawurlencode($volver),['admin_csrf'=>ClienteInstalacion3E::token($page['body']),'almacen'=>[1001=>$almacen]]);
+  $a($r['status']===303&&$r['location']===$volver,'Guardar almacenes con PRG y volver al filtro '.$ctx);
+  $a((string)$db->execute_query('SELECT almacen_id FROM oferta_consumos WHERE oferta_id=? AND articulo_id=1001',[$caso['oferta']])->fetch_row()[0]===(string)$almacen,'Almacén de consumo guardado '.$ctx);
+  $otro=$casos[$ctx==='panaderia'?'restaurante':'panaderia'];$r=$admin->request('GET',$prefix.'/recetas/editar?id='.$otro['oferta']);$a(!str_contains($r['body'],$otro['nombre']),'Receta de otro negocio rechazada');
+  $a($admin->request('GET',$prefix.'/menu/presentaciones?id='.$caso['oferta'])['status']===404,'Presentaciones retirada');
+  foreach(['https://example.com','/admin/global/productos','//example.com/admin/menu'] as $bad){$page=$admin->request('GET',$prefix.'/recetas/editar?id='.$caso['oferta'].'&volver='.urlencode($bad));$xp=ClienteInstalacion3E::dom($page['body']);$a($xp->query('//a[@href="'.$bad.'"]')->length===0,'Retorno inseguro omitido');}
  }
  foreach(['global','restaurante','panaderia'] as $ctx){
   $prefix=$ctx==='restaurante'?'/admin':'/admin/'.$ctx;
@@ -66,7 +64,7 @@ try{
  $db->execute_query('DELETE FROM usuario_unidad_permisos WHERE usuario_id=? AND unidad_id=? AND modulo=?',[$parcial,$ug,'productos']);
  try{$r=$partial->request('GET','/admin/global/recetas/articulos');$a(in_array($r['status'],[403,303],true),'Permiso parcial sin módulo de artículos');}
  finally{$db->execute_query('INSERT INTO usuario_unidad_permisos(usuario_id,unidad_id,modulo,nivel) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE nivel=VALUES(nivel)',[$parcial,$ug,'productos',$nivelParcial]);}
- foreach($casos as $ctx=>$caso){$prefix=$ctx==='restaurante'?'/admin':'/admin/'.$ctx;$a($valid($admin->request('GET',$prefix.'/menu/presentaciones?id='.$caso['oferta'].'&presentacion='.$caso['presentaciones'][0])),'Presentación sigue consultable tras configuración local');}
+ foreach($casos as $ctx=>$caso){$prefix=$ctx==='restaurante'?'/admin':'/admin/'.$ctx;$a($valid($admin->request('GET',$prefix.'/recetas/editar?id='.$caso['oferta'])),'La receta sigue consultable tras configuración local');}
  $a($saldo===hash('sha256',json_encode($db->query('SELECT * FROM almacen_articulos ORDER BY almacen_id,articulo_id')->fetch_all(MYSQLI_ASSOC)))&&$mov===(int)$db->query('SELECT COUNT(*) FROM movimientos_inventario')->fetch_row()[0],'Sin cambios de saldos ni movimientos');
  echo 'Evidencia sintética: '.json_encode($casos,JSON_UNESCAPED_UNICODE)."\n";
  echo "UX2 HTTP: {$n} comprobaciones OK.\n";

@@ -7,7 +7,7 @@ require __DIR__.'/soporte-m12.php';
 use Services\Inventory\AdministracionAlmacenes;
 use Services\Inventory\Almacenes;
 use Services\Inventory\Articulos as A;
-use Services\Menu\PresentacionesOferta as P;
+use Services\Menu\RecetasOferta;
 use Services\Pos\Comercial;
 use Services\Security\ContextoNegocio as C;
 
@@ -46,9 +46,9 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     $db->execute_query('INSERT INTO ofertas_producto(producto_id,unidad_id,categoria_id,precio,area_id,activo) VALUES(?,2,?,?,?,1)',[$prod,$base['categoria_id'],'30.00',$base['area_id']]);$of=(int)$db->insert_id;
     $db->execute_query('INSERT INTO oferta_datos_comerciales(oferta_id,nombre,descripcion,img) VALUES(?,?,?,NULL)',[$of,'Limonada vista M3','Sintético']);
     $db->execute_query('INSERT INTO oferta_consumos(oferta_id,articulo_id,unidad_id,almacen_id) VALUES(?,?,2,1005)',[$of,$lim]);
-    $r=P::publicar('restaurante',$of,['clave'=>'vaso','nombre'=>'Vaso','precio'=>'30.00','activo'=>1,'componentes'=>[['articulo_id'=>$lim,'cantidad'=>'1.000','unidad'=>'pza','modalidad'=>'almacenado']]],0,'vista_presentacion_m3',true);
+    $r=RecetasOferta::guardar('restaurante',$of,[['tipo'=>'ingrediente','ref_id'=>$lim,'cantidad'=>'1.000','version_receta_id'=>null]]);$a(!empty($r['ok']),'Receta del vaso');
     $db->query("INSERT INTO tickets(unidad_id,comensales,nombre,estado) VALUES(2,1,'Vista M3','abierto')");$ticket=(int)$db->insert_id;
-    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$of,'presentacion_id'=>(int)$r['presentacion_id'],'cantidad'=>5]],'vista-comanda-m3-0001','restaurante');$a(!empty($r['ok']),'Venta con faltante');
+    $r=Comercial::enviarComanda($ticket,[['oferta_id'=>$of,'cantidad'=>5]],'vista-comanda-m3-0001','restaurante');$a(!empty($r['ok']),'Venta con faltante');
     $fid=(int)$db->query("SELECT id FROM faltantes_inventario WHERE articulo_id=$lim")->fetch_row()[0];
 
     // 1. Aviso y bandeja con datos reales.
@@ -76,7 +76,8 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     $r=$motor->crearArticulo('global',['nombre'=>'Vino vista M3','unidad'=>'ml','costo'=>'0.4000','contenido_pieza'=>'750.000']);$vino=(int)$r['articulo_id'];
     A::configurar('restaurante',$vino,['comprable'=>1,'componente'=>1,'elaborable'=>0,'almacenable'=>1,'costo_conocido'=>1,'activo'=>1],0);$motor->asociarArticulo('restaurante',1005,$vino);
     $html=$render('restaurante','existencias',['q'=>'Vino vista M3']);$x=$xp($html);$ent=null;
-    foreach($x->query('//form') as $f){$c=$campos($x,$f);if(($c['accion']??'')==='entrada'&&(int)($c['articulo_id']??0)===$vino)$ent=$c;}
+    // §20: la entrada se ofrece también en almacenes donde se asociaría; se toma la de Barra.
+    foreach($x->query('//form') as $f){$c=$campos($x,$f);if(($c['accion']??'')==='entrada'&&(int)($c['articulo_id']??0)===$vino&&(int)($c['almacen_id']??0)===1005)$ent=$c;}
     $a($ent!==null&&array_key_exists('piezas',$ent),'La entrada del vino ofrece captura en piezas');
     $ent['piezas']='3';$ent['cantidad']='100';$ent['costo_unitario']='300.0000';$ent['costo_por']='pieza';
     $r=$admin->guardar('restaurante','entrada',$ent);$a(!empty($r['confirmado']),'Entrada en piezas desde el formulario: '.json_encode($r));
@@ -90,9 +91,8 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     //    puede declarar su origen con las reglas del negocio dueño; la responsabilidad
     //    (y el aviso del buzón) sigue en ese negocio. Otro perfil de Global no ve ninguno.
     $motor->registrarEntrada('restaurante',['clave'=>'vista-ent-g','referencia'=>'vista-ent-g','motivo'=>'compra','lineas'=>[['almacen_id'=>1006,'articulo_id'=>$lim,'cantidad'=>'1.000']]]);
-    $pres=(int)$db->query("SELECT id FROM oferta_presentaciones WHERE oferta_id=$of ORDER BY id LIMIT 1")->fetch_row()[0];
     $db->query("INSERT INTO tickets(unidad_id,comensales,nombre,estado) VALUES(2,1,'Vista M3 Global','abierto')");$ticket2=(int)$db->insert_id;
-    $r=Comercial::enviarComanda($ticket2,[['oferta_id'=>$of,'presentacion_id'=>$pres,'cantidad'=>4]],'vista-comanda-m3-0002','restaurante');$a(!empty($r['ok']),'Segunda venta con faltante');
+    $r=Comercial::enviarComanda($ticket2,[['oferta_id'=>$of,'cantidad'=>4]],'vista-comanda-m3-0002','restaurante');$a(!empty($r['ok']),'Segunda venta con faltante');
     $fid2=(int)$db->query("SELECT id FROM faltantes_inventario WHERE articulo_id=$lim AND estado='pendiente' ORDER BY id DESC LIMIT 1")->fetch_row()[0];$a($fid2>$fid,'Nace un faltante pendiente de 4');
 
     $html=$render('global','existencias',['q'=>'Limón vista M3']);

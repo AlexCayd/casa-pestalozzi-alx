@@ -77,7 +77,7 @@ final class Almacenes
             if(!$a) throw new InventarioError('RECURSO_NO_ENCONTRADO','No se encontró el artículo.');
             $unidad=array_key_exists('unidad',$datos)?self::medida($datos['unidad']):$a['unidad'];
             if($unidad!==$a['unidad'] && $this->uno('SELECT 1 FROM movimientos_inventario WHERE articulo_id=? LIMIT 1 FOR SHARE',[$id])) throw new InventarioError('UNIDAD_INMUTABLE','La unidad no puede cambiar después de registrar movimientos.');
-            if($unidad!==$a['unidad'] && ($this->uno('SELECT 1 FROM articulo_recetas WHERE articulo_id=? LIMIT 1',[$id]) || $this->uno('SELECT 1 FROM articulo_receta_componentes WHERE articulo_id=? LIMIT 1',[$id]) || $this->uno('SELECT 1 FROM presentacion_componentes WHERE articulo_id=? LIMIT 1',[$id]) || $this->uno('SELECT 1 FROM receta_componentes WHERE articulo_id=? LIMIT 1',[$id]) || $this->uno('SELECT 1 FROM subreceta_ingredientes WHERE articulo_id=? LIMIT 1',[$id])))throw new InventarioError('UNIDAD_INMUTABLE','La unidad está referenciada por composiciones históricas. Crea una conversión explícita.');
+            if($unidad!==$a['unidad'] && ($this->uno('SELECT 1 FROM articulo_recetas WHERE articulo_id=? LIMIT 1',[$id]) || $this->uno('SELECT 1 FROM articulo_receta_componentes WHERE articulo_id=? LIMIT 1',[$id]) || $this->uno('SELECT 1 FROM receta_componentes WHERE articulo_id=? LIMIT 1',[$id]) || $this->uno('SELECT 1 FROM subreceta_ingredientes WHERE articulo_id=? LIMIT 1',[$id])))throw new InventarioError('UNIDAD_INMUTABLE','La unidad está referenciada por composiciones históricas. Crea una conversión explícita.');
             $activo=array_key_exists('activo',$datos)?self::booleano($datos['activo']):(int)$a['activo'];
             if(!$activo && ($this->uno('SELECT 1 FROM almacen_articulos WHERE articulo_id=? AND saldo<>0 LIMIT 1 FOR SHARE',[$id]) || $this->uno("SELECT 1 FROM transferencia_lineas l JOIN transferencias t ON t.id=l.transferencia_id WHERE l.articulo_id=? AND t.estado IN('solicitada','autorizada','enviada','incidencia') LIMIT 1 FOR SHARE",[$id]))) throw new InventarioError('EXISTENCIAS_PENDIENTES','El artículo tiene existencias o transferencias pendientes.');
             $nombre=array_key_exists('nombre',$datos)?self::texto($datos['nombre'],120):$a['nombre'];
@@ -276,10 +276,19 @@ final class Almacenes
             ksort($almacenes,SORT_NUMERIC);
             foreach($almacenes as $id=>$_) $almacenes[$id]=($comercial||$alcancePiso!==null)?$this->almacenVenta($id,$alcance['unidad_id']):$this->alcance->almacen($ctx,$id,'editar',true);
             usort($lineas,static fn($a,$b)=>[(int)$a['almacen_id'],(int)$a['articulo_id'],(int)($a['movimiento_id']??0)] <=> [(int)$b['almacen_id'],(int)$b['articulo_id'],(int)($b['movimiento_id']??0)]);
-            $movimientos=[];$faltantes=[];
+            $movimientos=[];$faltantes=[];$asociados=[];
             foreach($lineas as $l) {
                 $almacen=(int)$l['almacen_id']; $articulo=(int)$l['articulo_id'];
                 $a=$this->uno('SELECT * FROM almacen_articulos WHERE almacen_id=? AND articulo_id=? AND unidad_id=? FOR UPDATE',[$almacen,$articulo,$alcance['unidad_id']]);
+                // §20: recibir mercancía en un almacén propio implica manejar el artículo ahí;
+                // la asociación se crea sola (mínimo 0, sin saldo), como al recibir una
+                // transferencia. Una asociación desactivada a propósito no se reactiva.
+                if(!$a && $tipo==='entrada' && !$comercial && $alcancePiso===null) {
+                    $this->articuloActivo($articulo);
+                    $this->sql('INSERT INTO almacen_articulos(almacen_id,articulo_id,unidad_id,minimo) VALUES (?,?,?,0)',[$almacen,$articulo,$alcance['unidad_id']]);
+                    $asociados[]=['almacen_id'=>$almacen,'articulo_id'=>$articulo];
+                    $a=$this->uno('SELECT * FROM almacen_articulos WHERE almacen_id=? AND articulo_id=? AND unidad_id=? FOR UPDATE',[$almacen,$articulo,$alcance['unidad_id']]);
+                }
                 if(!$a) throw new InventarioError('ASOCIACION_NO_EXISTE','El artículo no está asociado al almacén autorizado.');
                 if(!(int)$a['activo']) throw new InventarioError('ASOCIACION_INACTIVA','La asociación está inactiva.');
                 $maestro=$this->articuloActivo($articulo);
@@ -313,6 +322,7 @@ final class Almacenes
                 $movimientos[]=['id'=>(int)$this->db->insert_id,'almacen_id'=>$almacen,'articulo_id'=>$articulo,'delta'=>$deltaSql,'saldo'=>$nuevoSql,'version'=>(int)$a['version']+1];
             }
             $resultado=['codigo'=>'OPERACION_REGISTRADA','operacion_id'=>$operacion,'movimientos'=>$movimientos,'reintento'=>false];
+            if($asociados) $resultado['asociados']=$asociados;
             if($comercial) {
                 $resultado['ticket_item_id']=$ticketItemId;
                 if($tipo==='venta') { $resultado['costo_unitario']=$costoVenta; $resultado['faltantes']=$faltantes; }

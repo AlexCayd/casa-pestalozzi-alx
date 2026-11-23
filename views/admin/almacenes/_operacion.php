@@ -8,7 +8,7 @@
 $modalId='articulo-'.(int)$i['articulo_id'].'-'.$tipoOperacion;
 $variosAlmacenes=count($almacenesOperacion)>1;
 // Un almacén de otro negocio (sólo en entradas) se nombra con su dueño.
-$rotuloAlmacen=static fn(array $a): string=>$a['nombre'].(isset($a['slug'])&&$a['slug']!==$ctx?' · '.(\Services\Security\Contextos::NOMBRES[$a['slug']]??$a['slug']):'');
+$rotuloAlmacen=static fn(array $a): string=>$a['nombre'].(isset($a['slug'])&&$a['slug']!==$ctx?' · '.(\Services\Security\Contextos::NOMBRES[$a['slug']]??$a['slug']):'').(!empty($a['nueva'])?' · se asociará al registrar':'');
 // El rótulo del almacén dice hacia dónde va la operación: es lo que se confirma de un
 // vistazo antes de capturar, junto con el saldo que hay ahí.
 $rotuloDestino=['entrada'=>'Entra en','merma'=>'Sale de'][$tipoOperacion]??'Almacén';

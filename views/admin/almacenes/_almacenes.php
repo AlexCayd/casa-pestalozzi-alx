@@ -112,3 +112,38 @@ if(!$filasAlmacen&&$puedeCrearAlmacen&&$totalAutorizado===0): ?>
 </table>
 </div>
 <?php endif; ?>
+
+<?php
+// §20: almacén de consumo predeterminado de cada área. Con él, los ingredientes de los
+// productos del área salen solos de ese almacén (y se asocian a él si aún no estaban);
+// nadie tiene que asignarlos uno por uno. Global no tiene áreas.
+$porArea=$almacenesPorArea??['areas'=>[],'almacenes'=>[]];
+if($ctx!=='global'&&$porArea['areas']): ?>
+<section class="almacen-areas" aria-labelledby="almacen-areas-titulo">
+    <h4 class="almacen-areas__titulo" id="almacen-areas-titulo">Almacén de consumo por área</h4>
+    <p class="admin-field__hint" id="almacen-areas-ayuda">Los ingredientes de cada producto salen del almacén de su área; si el artículo aún no está ahí, se asocia solo con mínimo 0. No cambia orígenes que ya están elegidos.</p>
+    <?php if(!$puedeEditar): $nombresAlmacen=array_column($porArea['almacenes'],'nombre','id'); ?>
+    <dl class="almacen-areas__lista almacen-areas__consulta">
+        <?php foreach($porArea['areas'] as $area): ?><div><dt><?php echo $esc($area['nombre']); ?></dt><dd><?php echo $esc($area['almacen_id']!==null?($nombresAlmacen[$area['almacen_id']]??'Almacén inactivo'):'Sin almacén predeterminado'); ?></dd></div><?php endforeach; ?>
+    </dl>
+    <p class="admin-field__hint">Solo consulta: elegirlos requiere permiso de edición de Almacenes.</p>
+    <?php else: ?>
+    <form method="POST" action="<?php echo $esc($base.'/operacion'); ?>" class="almacen-areas__form">
+        <?php $campos('almacenes_area',['volver_vista'=>'almacenes']); ?>
+        <fieldset class="almacen-areas__lista" aria-describedby="almacen-areas-ayuda">
+            <legend class="admin-visually-hidden">Almacén de consumo de cada área</legend>
+            <?php foreach($porArea['areas'] as $area): $campoArea='almacen-area-'.(int)$area['id']; ?>
+            <div class="admin-field almacen-areas__fila">
+                <label class="admin-field__label" for="<?php echo $campoArea; ?>"><?php echo $esc($area['nombre']); ?></label>
+                <select id="<?php echo $campoArea; ?>" name="areas[<?php echo (int)$area['id']; ?>]">
+                    <option value="">Sin almacén predeterminado</option>
+                    <?php foreach($porArea['almacenes'] as $opcion): ?><option value="<?php echo (int)$opcion['id']; ?>" <?php echo $area['almacen_id']===(int)$opcion['id']?'selected':''; ?>><?php echo $esc($opcion['nombre']); ?></option><?php endforeach; ?>
+                </select>
+            </div>
+            <?php endforeach; ?>
+        </fieldset>
+        <div class="admin-form-grid__actions"><button type="submit" class="admin-btn admin-btn--primary">Guardar almacenes por área</button></div>
+    </form>
+    <?php endif; ?>
+</section>
+<?php endif; ?>

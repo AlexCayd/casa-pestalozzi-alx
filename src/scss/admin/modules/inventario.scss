@@ -712,6 +712,11 @@
 // El recuento de pendientes es un dato dentro del botón, no otro rótulo: tinta tenue
 // y peso normal para que «Transferencias» siga siendo lo que se lee primero.
 .almacen-tools__meta { color: var(--admin-muted); font-weight: 600; }
+/* Transferencias esperando respuesta: el botón se tiñe de ámbar (token de advertencia) para
+   que se note sin abrir el diálogo. Mismo estado para todo ámbito y usuario: lo decide el contador. */
+.admin-body .almacen-tools__btn--pendiente { border-color: var(--admin-warning-border); background: var(--admin-warning-bg); color: var(--admin-warning-text); }
+.admin-body .almacen-tools__btn--pendiente:hover { border-color: var(--admin-warning); background: var(--admin-warning-bg); }
+.almacen-tools__btn--pendiente .almacen-tools__meta { color: inherit; }
 .almacen-pending { font-size: 12px; margin-left: auto; }
 .almacen-list { border: 1px solid var(--admin-border); border-radius: var(--admin-radius-lg); background: var(--admin-surface); padding: 24px; }
 .almacen-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin: 22px 0;
@@ -935,6 +940,9 @@
 /* «El precio es» vive dentro del campo de precio, bajo el número. `.almacen-workspace
    .admin-field label` (0,2,1) convertía cada pill en bloque con margen; aquí recupera la
    fila flex del componente. */
+/* El disparador del select traía 15.5 px e interlineado normal y salía más alto que
+   el input de al lado (52 vs 46 px): se le da la letra y el interlineado del campo. */
+.admin-body .almacen-modal--operacion .admin-select__trigger { min-height: 46px; font-size: 14px; line-height: 1.4; }
 .almacen-modal--operacion .almacen-costo-por { margin-top: 10px;
   .admin-pills__legend { color: var(--admin-muted); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
   .admin-pills__group { margin-top: 6px; }
@@ -1392,6 +1400,20 @@
   &[data-state="exacto"] { color: var(--admin-success-text); font-weight: 600; }
 }
 .almacen-faltante__acciones { display: flex; justify-content: flex-end; margin-top: 12px; }
+// §20: entrada y conciliación en un paso. Plegada cuando los almacenes propios cubren el
+// faltante; abierta cuando no, porque entonces es el único camino. Filete suave: es parte
+// de la tarjeta, no la siguiente (.almacen-modal details pone el filete fuerte).
+.almacen-modal .almacen-faltante__entrada { border-top: 1px solid var(--admin-border-soft); padding: 12px 0 0; }
+// El toggle es el botón del módulo con chevron que gira al abrir (como «Configurar»).
+.almacen-modal .almacen-faltante__entrada-toggle { display: inline-flex; gap: 8px; }
+.almacen-modal .almacen-faltante__entrada .almacen-faltante__entrada-form { margin-block: 12px 0; }
+
+// §20: almacén de consumo predeterminado por área, al pie de «Almacenes físicos».
+.almacen-areas { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--admin-border-soft); }
+.admin-body .almacen-areas__titulo { margin: 0 0 4px; font-family: var(--admin-font-sans); font-size: 15px; letter-spacing: 0; }
+.almacen-areas__lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px 18px; min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
+.almacen-areas__form .admin-form-grid__actions { margin-top: 14px; }
+.almacen-areas__consulta { div { min-width: 0; } dt { color: var(--admin-muted); font-size: 12px; } dd { margin: 2px 0 0; color: var(--admin-text); font-size: 14px; } }
 
 // Captura en piezas: «8 piezas» y «450 ml» lado a lado, como se cuentan en bodega.
 .almacen-piezas { min-width: 0; margin: 0; padding: 0; border: 0;
@@ -1415,7 +1437,8 @@
   .almacen-origen__campo input { width: 100% !important; }
   .almacen-origen__campo { display: flex; }
   .almacen-faltante__asignaciones li { grid-template-columns: minmax(0, 1fr) auto; }
-  .almacen-faltante__acciones .admin-btn { width: 100%; justify-content: center; }
+  .almacen-faltante__acciones .admin-btn,
+  .almacen-faltante__entrada-form .admin-btn, .almacen-areas__form .admin-btn { width: 100%; justify-content: center; }
   .almacen-piezas__campos { grid-template-columns: minmax(0, 1fr); }
 }
 

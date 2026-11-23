@@ -23,14 +23,9 @@ assert.match(index, /<input type="hidden" name="tipo" data-reactive-control/, 'L
 assert.match(index, /if \(\$tvEditar\) : \?>\s*<form method="POST"/, 'Sin edición no se pinta el formulario de lote');
 assert.equal((index.match(/data-reactive-page/g) || []).length >= 1, true);
 
-const componentes = read('views/admin/recetas/_articulo-componentes.php');
-const reventa = componentes.slice(componentes.indexOf('if(!empty($composicionReventa))'), componentes.indexOf('<?php else: ?>'));
-assert.match(reventa, /name="componentes\[0\]\[modalidad\]" value="almacenado"/, 'Reventa fija la modalidad almacenado');
-assert.match(reventa, /name="componentes\[0\]\[etapa\]" value="servicio"/, 'Reventa fija la etapa servicio');
-for (const ausente of ['data-m2-agregar', 'data-m2-quitar', 'version_receta_id', 'componentes[1]']) {
-    assert.equal(reventa.includes(ausente), false, `El editor de reventa no ofrece ${ausente}`);
-}
-assert.match(read('views/admin/recetas/presentaciones.php'), /\$composicionReventa=\(\$oferta\['tipo_venta'\]\?\?''\)==='reventa'&&\(\$oferta\['tipo_venta_estado'\]\?\?''\)==='confirmado'/, 'Sólo la reventa confirmada simplifica Presentaciones');
+// Un platillo tiene una sola receta: el editor de reventa es el de la receta (no hay presentaciones).
+assert.equal(fs.existsSync(path.join(root, 'views/admin/recetas/presentaciones.php')), false, 'No existe la pantalla de Presentaciones');
+assert.equal(read('views/admin/recetas/_articulo-componentes.php').includes('composicionReventa'), false, 'El editor de elaboraciones no tiene modo de reventa');
 
 const legada = read('views/admin/recetas/form.php');
 assert.match(legada, /<\?php if \(!\$recetaReventa\) : \?>\s*<template data-recipe-template>/, 'La receta de reventa no ofrece agregar filas');

@@ -83,9 +83,19 @@ class AdminRecetasController
             Producto::setAlerta('error', 'No se pudo cargar el catálogo. ¿Ya corriste la migración de la BD?');
         }
 
+        // Las preparaciones anteriores son legado de consulta: el acceso de la
+        // cabecera sólo aparece si el negocio aún conserva alguna.
+        $hayAnteriores = false;
+        try {
+            $hayAnteriores = Subreceta::todas() !== [];
+        } catch (\Throwable $e) {
+            $hayAnteriores = false;
+        }
+
         $data = [
             'title' => 'Recetas',
             'topbarSection' => 'Recetas',
+            'hayPreparacionesAnteriores' => $hayAnteriores,
             'productos' => $productos,
             'conteosReceta' => $conteos,
             'categoriasMap' => self::categoriasMap(),
@@ -156,22 +166,13 @@ class AdminRecetasController
         }
 
         $configuracion=\Services\Menu\ComposicionComercial::consultar($ctx,(int)$producto->id);
-        if(in_array($configuracion['modo'],['presentaciones','sin'],true)){
-            if($_SERVER['REQUEST_METHOD']==='GET'&&$configuracion['url']){
-                $volver=\Services\Security\RetornoAdministrativo::autorizado($_GET['volver']??null,$ctx);
-                $menuBase=$ctx==='restaurante'?'/admin':'/admin/'.$ctx.'/menu';
-                header('Location: '.\Services\Menu\ComposicionComercial::conRetorno($configuracion['url'],$ctx,$volver?:($menuBase.'/edit?id='.(int)$producto->id)),true,302);return;
-            }
-            http_response_code($_SERVER['REQUEST_METHOD']==='POST'?409:403);
-            AdminController::render('recetas/error',['title'=>'Configurar composición','activeModule'=>'productos','mensaje'=>'Este producto se configura mediante Presentaciones. Se requiere consulta de Menú y Artículos y preparaciones. La receta anterior no se modificó.','volver'=>self::path($ctx)]);return;
-        }
         $alertas = Producto::getAlertas();
         $aviso = $_SERVER['REQUEST_METHOD'] === 'GET' ? self::consumirAvisoGuardado() : null;
         if ($aviso !== null) $alertas['exito'][] = $aviso;
         $volver = self::volverSeguro($_GET['volver'] ?? null);
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ContextoNegocio::exigir('productos', 'editar', $ctx, true);
-            if(!$configuracion['edicionCompatible']){http_response_code(409);AdminController::render('recetas/error',['title'=>'Consulta de receta anterior','activeModule'=>'productos','mensaje'=>ucfirst($configuracion['motivoConsulta']).'. Consúltala sin cambios; configura una presentación nueva para definir otro consumo.','volver'=>self::path($ctx)]);return;}
+            if(!$configuracion['edicionCompatible']){http_response_code(409);AdminController::render('recetas/error',['title'=>'Consulta de receta anterior','activeModule'=>'productos','mensaje'=>ucfirst($configuracion['motivoConsulta']).'. Se conserva tal cual para no perder esas versiones.','volver'=>self::path($ctx)]);return;}
             // Sin token propio de la sesión, el POST pudo venir de otro sitio con la
             // sesión del administrador: no se toca la receta y se vuelve a mostrar.
             if (!AdminCsrfService::validar(isset($_POST['admin_csrf']) ? (string) $_POST['admin_csrf'] : null)) {
@@ -198,7 +199,6 @@ class AdminRecetasController
                     'alertas' => Producto::getAlertas(),
                     'accion' => 'Guardar receta',
                     'configuracionComposicion'=>$configuracion,
-                    'preparacionesVersionadas'=>\Services\Menu\ComposicionComercial::preparacionesVersionadas($ctx),
                     'volverUrl' => $volver ?? self::path($ctx),
                     'recetasContexto' => $ctx,
                 ]);
@@ -254,7 +254,6 @@ class AdminRecetasController
             'alertas' => $alertas,
             'accion' => 'Guardar receta',
                     'configuracionComposicion'=>$configuracion,
-                    'preparacionesVersionadas'=>\Services\Menu\ComposicionComercial::preparacionesVersionadas($ctx),
             // «Volver» y «Cancelar» regresan a la lista de la que se vino.
             'volverUrl' => $volver ?? self::path($ctx),
             'recetasContexto' => $ctx,
@@ -408,9 +407,6 @@ class AdminRecetasController
             }
             $componentes[] = ['tipo' => $tipo, 'ref_id' => $ref, 'cantidad' => $cant];
         }
-        $actuales=RecetasOferta::componentes($ctx,$ofertaId);$permitidos=array_map('intval',array_column(array_filter($actuales,static fn($h)=>$h['tipo']==='ingrediente'),'ref_id'));
-        $preparaciones=\Services\Menu\ComposicionComercial::preparacionesVersionadas($ctx);
-        foreach($componentes as $h)if($h['tipo']==='ingrediente'&&in_array($h['ref_id'],$preparaciones,true)&&!in_array($h['ref_id'],$permitidos,true))return ['ok'=>false,'mensaje'=>'Añade esta preparación desde Presentaciones para elegir cómo se consume y su versión. La receta anterior no se modificó.'];
         return RecetasOferta::guardar($ctx, $ofertaId, $componentes);
     }
 
@@ -575,7 +571,10 @@ class AdminRecetasController
         if (strpbrk($volver, "\\\r\n") !== false) {
             return null;
         }
-        if (!preg_match('~^/admin/(menu|recetas)(?:[/?#]|$)~', $volver)) {
+        // Sólo el Menú o las Recetas del ámbito activo: Panadería usa el mismo editor.
+        $ctx = ContextoNegocio::slug();
+        $base = $ctx === 'restaurante' ? '/admin' : '/admin/' . $ctx;
+        if (!preg_match('~^' . preg_quote($base, '~') . '/(menu|recetas)(?:[/?#]|$)~', $volver)) {
             return null;
         }
 

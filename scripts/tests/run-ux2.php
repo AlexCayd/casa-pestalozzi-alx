@@ -10,7 +10,10 @@ foreach(['global','restaurante','panaderia'] as $ctx){
  $base=$ctx==='restaurante'?'/admin':'/admin/'.$ctx;
  $ruta=$base.'/recetas/articulos?q=Harina+integral&pagina=2';
  $a(R::validar($ruta,$ctx,$si)===$ruta,'Conservar filtro y página '.$ctx);
- $a(R::validar($base.($ctx==='global'?'/productos':'/menu').'/presentaciones?id=1003'.($ctx==='global'?'':'&presentacion=7').'#origenes',$ctx,$si)!==null,'Conservar presentación y sección');
+ // Presentaciones se retiró: un platillo tiene una sola receta y la ruta ya no es un retorno válido.
+ $a(R::validar($base.'/menu/presentaciones?id=1003',$ctx,$si)===null,'Rechazar la ruta retirada de presentaciones '.$ctx);
+ $a(R::validar($base.'/recetas/articulos/editar?id=1003&presentacion=7',$ctx,$si)===null,'Rechazar el parámetro retirado presentacion '.$ctx);
+ if($ctx!=='global')$a(R::validar($base.'/recetas/editar?id=1003',$ctx,$si)===$base.'/recetas/editar?id=1003','Conservar el retorno a la receta '.$ctx);
  $a(R::validar($ruta,$ctx,static fn()=>false)===null,'Revalidar permisos');
  $perfil=['activo'=>true,'ambitos'=>[$ctx=>['permisos'=>['productos'=>'ver'],'facultades'=>[]]]];
  $inicio=I::preparar($perfil,$ctx,'contrasena');$cards=[];

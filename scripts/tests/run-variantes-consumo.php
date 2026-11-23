@@ -95,7 +95,8 @@ try {
         ['tipo' => 'ingrediente', 'ref_id' => $entera, 'cantidad' => '200'],
     ]);
     restaurante3dAssert(($receta['ok'] ?? false) === true, 'Se guarda la receta base: ' . json_encode($receta, JSON_UNESCAPED_UNICODE), $count);
-    restaurante3dAssert(AlmacenesConsumo::pendientes('restaurante', $oferta) === 2, 'Una receta nueva queda pendiente hasta elegir almacenes.', $count);
+    // §20: cada ingrediente está en un único almacén, así que la receta los asigna sola.
+    restaurante3dAssert(AlmacenesConsumo::pendientes('restaurante', $oferta) === 0, 'Ingredientes con un único almacén quedan asignados al guardar la receta.', $count);
     $variantes = Variantes::guardar($oferta, [['nombre' => 'Leche', 'opciones' => [
         ['nombre' => 'Entera', 'precio_delta' => 0, 'predeterminada' => true, 'ajustes' => []],
         ['nombre' => 'Deslactosada', 'precio_delta' => 5, 'predeterminada' => false, 'ajustes' => [

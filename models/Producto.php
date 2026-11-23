@@ -630,6 +630,8 @@ class ProductoMultinegocio extends Producto
             if ($cambioComercial) DatosComercialesOferta::guardarLocal($oferta, $nombre, $descripcion, $img);
             if ($this->tipo_venta !== null) \Services\Menu\TipoVenta::fijar($oferta, $unidad, (string)$this->tipo_venta);
             if ((string)$actual['precio_anterior'] !== $precio) self::registrarPrecio($oferta, $unidad, $actual['precio_anterior'], $precio);
+            // §20: con otra área, lo que aún no tiene origen toma el almacén de la nueva.
+            \Services\Inventory\AlmacenesConsumo::completar($db, $oferta, $unidad);
             return ['resultado' => true, 'id' => $oferta, 'producto_id' => $productoId];
         });
         $payload = self::transaccionResultado($resultado);

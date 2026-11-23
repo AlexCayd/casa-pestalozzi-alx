@@ -378,7 +378,7 @@
             '<div class="admin-vpicker__buscar">' + icono('buscar', 16) +
             '<input type="search" class="admin-vpicker__input" placeholder="Buscar ingrediente o subreceta" aria-label="Buscar ingrediente o subreceta" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="admin-vpicker-lista" aria-autocomplete="list">' +
             '</div>' +
-            '<ul class="admin-vpicker__lista" id="admin-vpicker-lista" role="listbox" data-scrollable></ul>';
+            '<ul class="admin-vpicker__lista" id="admin-vpicker-lista" role="listbox" data-scrollable data-lenis-prevent></ul>';
         document.body.appendChild(caja);
         var input = caja.querySelector('input');
         var lista = caja.querySelector('ul');
@@ -752,7 +752,7 @@
                 if (Number(v.articulo_id) !== Number(destino)) return;
                 versionOptions += '<option value="' + v.id + '"' + (Number(a.receta_destino_id) === Number(v.id) ? ' selected' : '') + '>' + esc(v.nombre + ' · v' + v.version + ' · ' + (v.slug === 'global' ? 'Casa' : v.slug)) + '</option>';
             });
-            html += '<label class="admin-field">Consumo del artículo que entra<select data-m2-variante-version data-g="' + gi + '" data-o="' + oi + '" data-a="' + ai + '">' + versionOptions + '</select></label>';
+            html += '<label class="admin-vajuste__version"><span class="admin-vajuste__version-rotulo">Consumo del artículo que entra</span><select data-m2-variante-version data-g="' + gi + '" data-o="' + oi + '" data-a="' + ai + '">' + versionOptions + '</select></label>';
         }
         html += '</div><button type="button" class="admin-vajuste__borrar" data-borrar-ajuste data-g="' + gi + '" data-o="' + oi + '" data-a="' + ai + '" aria-label="Quitar este ajuste">' + icono('cerrar', 14) + '</button></li>';
         return html;
@@ -814,10 +814,14 @@
                     ? 'Es la receta base: normalmente no lleva ajustes.'
                     : 'Sin ajustes, esta opción sólo cambia el nombre y el precio de la línea. Si cambia lo que se prepara, dilo aquí para que el inventario cuadre.') + '</p>';
             }
-            html += '<div class="admin-vopcion__atajos">' +
-                '<button type="button" class="admin-btn admin-btn--secondary admin-btn--small" data-agregar-ajuste="sustituir" data-g="' + gi + '" data-o="' + oi + '">' + icono('mas', 14) + 'Cambiar un ingrediente</button>' +
-                '<button type="button" class="admin-btn admin-btn--ghost admin-btn--small" data-agregar-ajuste="agregar" data-g="' + gi + '" data-o="' + oi + '">Agregar</button>' +
-                '<button type="button" class="admin-btn admin-btn--ghost admin-btn--small" data-agregar-ajuste="quitar" data-g="' + gi + '" data-o="' + oi + '">Quitar</button>' +
+            // Tres atajos con el mismo peso: son opciones paralelas de una misma
+            // pregunta («¿qué le hago a la receta?»), no una acción principal y
+            // dos secundarias. Cada uno lleva su icono y el mismo verbo + objeto.
+            html += '<div class="admin-vopcion__atajos" role="group" aria-label="Añadir un ajuste de receta">' +
+                '<span class="admin-vopcion__atajos-rotulo" aria-hidden="true">Añadir ajuste</span>' +
+                '<button type="button" class="admin-btn admin-btn--secondary admin-btn--small" data-agregar-ajuste="sustituir" data-g="' + gi + '" data-o="' + oi + '">' + icono('reubicar', 14) + 'Cambiar ingrediente</button>' +
+                '<button type="button" class="admin-btn admin-btn--secondary admin-btn--small" data-agregar-ajuste="agregar" data-g="' + gi + '" data-o="' + oi + '">' + icono('mas', 14) + 'Agregar ingrediente</button>' +
+                '<button type="button" class="admin-btn admin-btn--secondary admin-btn--small" data-agregar-ajuste="quitar" data-g="' + gi + '" data-o="' + oi + '">' + icono('cerrar', 14) + 'Quitar ingrediente</button>' +
                 '</div>';
             if (o.ajustes.some(function (a) { return a.accion === 'sustituir'; })) {
                 html += '<p class="admin-vopcion__nota">«Cambiar» reemplaza la parte indicada de lo que lleve el producto, también lo que sume otra opción: con 120 de 120 ml de leche, un «Grande» con almendra lleva toda su leche de almendra.</p>';
@@ -839,7 +843,7 @@
             o.ajustes.forEach(function (a, ai) { html += pintarAjuste(a, gi, oi, ai); });
             html += '</ol></fieldset>';
         } else {
-            html += '<p class="admin-vopcion__vacio">Producto de reventa: esta opción sólo cambia el nombre y el precio de la línea. El artículo que se descuenta es el de su presentación o receta, y para cambiarlo se edita la composición.</p>';
+            html += '<p class="admin-vopcion__vacio">Producto de reventa: esta opción sólo cambia el nombre y el precio de la línea. El artículo que se descuenta es el de su receta, y para cambiarlo se edita la receta.</p>';
         }
         return html;
     }
@@ -923,7 +927,7 @@
     function pintarPreview() {
         var sel = opcionesSeleccionadas();
         var precio = (Number(datos.precio) || 0) + sel.elegidas.reduce(function (s, o) { return s + (Number(o.precio_delta) || 0); }, 0);
-        var precioMostrado = datos.usa_presentaciones ? 'Según presentación' : dinero(precio);
+        var precioMostrado = dinero(precio);
         var rotulo = sel.elegidas.filter(function (o) { return !o.predeterminada; }).map(function (o) { return o.nombre; }).join(' · ');
 
         var html = '<div class="admin-vpos">' +
@@ -974,7 +978,7 @@
     }
 
     function pintarReceta(elegidas, precio) {
-        if (datos.usa_presentaciones || datos.composicion_unificada || elegidas.some(function (o) { return o.ajustes.some(function (a) { return !!a.receta_destino_id; }); })) { cReceta.innerHTML = '<p class="admin-vreceta__vacia">El consumo y el costo dependen de la presentación y sus versiones. ' + (datos.url_presentaciones ? '<a href="' + esc(datos.url_presentaciones) + '">Revisar composición y orígenes</a>.' : 'La consulta de composición requiere acceso a Artículos y preparaciones.') + ' Los costos desconocidos no se presentan como cero.</p>'; return; }
+        if (datos.composicion_unificada || elegidas.some(function (o) { return o.ajustes.some(function (a) { return !!a.receta_destino_id; }); })) { cReceta.innerHTML = '<p class="admin-vreceta__vacia">El consumo y el costo dependen de las preparaciones de la receta y sus versiones. ' + (datos.url_receta ? '<a href="' + esc(String(datos.url_receta).split('#')[0] + '#almacenes') + '">Revisar receta y orígenes</a>.' : 'La consulta de la receta requiere acceso a Recetas.') + ' Los costos desconocidos no se presentan como cero.</p>'; return; }
         var baseT = explotar([]);
         var t = explotar(elegidas);
         var ids = Object.keys(t);

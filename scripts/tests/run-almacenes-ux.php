@@ -37,7 +37,10 @@ $assert(!str_contains($html,'↓')&&$x->query('//*[contains(@class,"almacen-bala
 $assert(str_contains($html,'Sin asociación en la selección'),'Estado sin asociación explícito.');
 $assert($x->query('//*[@id="almacen-alcance"]//input[@name="almacen_ids[]" and @type="checkbox" and @checked]')->length===3,'Selección inicial múltiple visible.');
 $assert($x->query('//input[@name="version" and @value="3"]')->length===2,'Se conserva la versión de la asociación en formularios físicos.');
-$assert($x->query('//form[.//input[@name="accion" and (@value="entrada" or @value="merma")]]//input[@name="clave"]')->length===4,'Cada operación física conserva idempotencia.');
+$formsFisicos=$x->query('//form[.//input[@name="accion" and (@value="entrada" or @value="merma")]]');
+$assert($formsFisicos->length>=4&&$x->query('//form[.//input[@name="accion" and (@value="entrada" or @value="merma")]]//input[@name="clave"]')->length===$formsFisicos->length,'Cada operación física conserva idempotencia.');
+// §20: la entrada ofrece también almacenes propios donde el artículo aún no está y los rotula.
+$assert($x->query('//*[@id="articulo-11-entrada"]//form[.//input[@name="accion" and @value="entrada"]]')->length>=1&&str_contains($html,'se asociará al registrar'),'Un artículo sin asociación puede recibir una entrada que lo asocia.');
 foreach(['Entrada','Merma'] as $label)$assert(str_contains($html,$label),'Acción explícita '.$label);
 $assert(!str_contains($html,'Conteo físico')&&!str_contains($html,'conteo físico')&&$x->query('//input[@name="accion" and @value="ajuste"]')->length===0&&$x->query('//*[contains(@data-admin-modal-open,"-ajuste")]')->length===0,'El conteo físico se retiró: ni botón, ni diálogo, ni formulario (auditoría A-4).');
 // Jerarquía de acciones: la cabecera sólo cambia existencias (una principal), la fila
@@ -51,7 +54,8 @@ $ops='//div[contains(@class,"almacen-ops") and @role="group" and @aria-label]';
 // Cada operación tiene su propio diálogo (articulo-{id}-{operación}) con sólo su
 // formulario: el botón ya no lleva data-operation para desplegar un details dentro de
 // un modal único, sino que abre directamente el diálogo de esa operación.
-$assert($x->query($ops)->length===2&&$x->query($ops.'/button[@data-admin-modal-open]')->length===4,'Entrada y merma forman un grupo etiquetado por fila operable.');
+// §20: el artículo sin asociación también tiene grupo, sólo con Entrada (la entrada lo asocia).
+$assert($x->query($ops)->length===3&&$x->query($ops.'/button[@data-admin-modal-open]')->length===5&&$x->query($ops.'/button[@data-admin-modal-open="articulo-11-entrada"]')->length===1&&$x->query($ops.'/button[@data-admin-modal-open="articulo-11-merma"]')->length===0,'Entrada y merma forman un grupo etiquetado por fila operable.');
 $accionModal=['entrada'=>'entrada','merma'=>'merma','configurar'=>'configurar_asociacion'];
 foreach($x->query('//*[@data-admin-modal-open and starts-with(@data-admin-modal-open,"articulo-")]') as $b){if(!$b instanceof DOMElement)continue;$id=$b->getAttribute('data-admin-modal-open');$op=substr($id,strrpos($id,'-')+1);
  $m='//*[@id="'.$id.'" and @data-admin-modal]';

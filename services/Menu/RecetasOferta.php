@@ -44,7 +44,12 @@ final class RecetasOferta
                     }
                     $ofertaLock->close();
                     foreach($normalizados as &$comp){
-                        if(!empty($comp['_conservar_version'])&&$comp['articulo_id']!==null){$prev=$db->execute_query('SELECT ca.version_receta_id FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=? AND r.unidad_id=? AND r.activo=1 AND rc.articulo_id=? ORDER BY rc.id LIMIT 1',[$ofertaId,$unidadId,$comp['articulo_id']])->fetch_row();if($prev)$comp['version_receta_id']=(int)$prev[0];}
+                        // Lo que ya estaba en la receta conserva su elaboración fijada (o su consumo de
+                        // existencias); un artículo nuevo se consume según cómo se obtiene: una preparación
+                        // con receta publicada se desglosa con su versión más reciente (Articulos::derivarComponente).
+                        if(!empty($comp['_conservar_version'])&&$comp['articulo_id']!==null){$prev=$db->execute_query('SELECT ca.version_receta_id FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=? AND r.unidad_id=? AND r.activo=1 AND rc.articulo_id=? ORDER BY rc.id LIMIT 1',[$ofertaId,$unidadId,$comp['articulo_id']])->fetch_row();
+                            if($prev)$comp['version_receta_id']=$prev[0]===null?null:(int)$prev[0];
+                            else $comp['version_receta_id']=\Services\Inventory\Articulos::derivarComponente($comp['articulo_id'],$unidadId)['version_receta_id'];}
                         if($comp['version_receta_id']!==null){$ar=\Services\Inventory\Articulos::cargarReceta($comp['version_receta_id'],$unidadId);if(!$ar||!(int)$ar['publicada']||(int)$ar['articulo_id']!==(int)$comp['articulo_id'])throw new InventarioError('VERSION_DENEGADA','La versión de elaboración no está autorizada para este artículo.');}
                     }unset($comp);
                     // Reventa confirmada (§16): un solo artículo de existencias, sin elaboración.
@@ -123,9 +128,14 @@ final class RecetasOferta
 
                     }
                     $componente->close();
-                    return ['ok' => true, 'activa' => true, 'receta_id' => $recetaId, 'version' => $version, 'componentes' => self::componentes($ctx, $ofertaId)];
+                    // §20: los ingredientes nuevos salen solos del almacén del área del platillo.
+                    $origenes = \Services\Inventory\AlmacenesConsumo::completar($db, $ofertaId, $unidadId);
+                    return ['ok' => true, 'activa' => true, 'origenes' => $origenes, 'receta_id' => $recetaId, 'version' => $version, 'componentes' => self::componentes($ctx, $ofertaId)];
                 });
             });
+        } catch (InventarioError $e) {
+            // Rechazo de negocio (reventa, versión ajena...): el editor es único y debe decir el motivo.
+            return ['ok' => false, 'error' => $e->codigo, 'codigo' => $e->codigo, 'mensaje' => $e->getMessage()];
         } catch (\Throwable $e) {
             error_log('RecetasOferta::guardar - ' . $e->getMessage());
             return ['ok' => false, 'error' => 'RECETA_NO_GUARDADA', 'mensaje' => 'No fue posible guardar la receta.'];

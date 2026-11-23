@@ -56,7 +56,7 @@ if($vista==='transferencias')include __DIR__.'/../partials/alertas.php'; ?>
   // que se acaba de usar. Sin JavaScript el servidor lo informa después. ?>
   <p id="transfer-asociacion" class="admin-field__hint almacen-transfer-wide almacen-transfer-hint almacen-transfer-asociacion" data-transfer-asociacion role="status" hidden></p>
   <button type="button" class="admin-btn admin-btn--secondary" data-transfer-add><?php echo admin_icon('mas'); ?> Agregar artículo</button>
-  <div class="admin-field almacen-transfer-wide"><label for="transfer-motivo">Motivo</label><textarea id="transfer-motivo" name="motivo" maxlength="230" required></textarea></div>
+  <div class="admin-field almacen-transfer-wide"><label for="transfer-motivo">Motivo (opcional)</label><textarea id="transfer-motivo" name="motivo" maxlength="230"></textarea></div>
   <button type="submit" class="admin-btn admin-btn--primary" data-transfer-submit aria-describedby="transfer-pista transfer-asociacion"><?php echo $esSuper?'Transferir ahora':'Registrar transferencia'; ?></button>
  </form>
 </details>
@@ -103,9 +103,9 @@ if(!$transferencias): ?><p class="admin-empty"><?php echo $docsTotal>0?'No hay d
    <div class="admin-field"><label for="<?php echo $lid; ?>"><?php echo $esc($l['nombre'].' · '.$l['unidad']); ?></label><input type="hidden" name="lineas[<?php echo $n; ?>][articulo_id]" value="<?php echo (int)$l['articulo_id']; ?>"><input id="<?php echo $lid; ?>" type="number" name="lineas[<?php echo $n; ?>][cantidad]" min="0" step="0.001" max="<?php echo $esc($l['transito']); ?>"<?php // Recibir llega precargado con todo lo enviado: el caso normal es un clic; retornar se declara a mano.
    if($accion==='recibir'): ?> value="<?php echo $esc($l['transito']); ?>"<?php endif; ?> placeholder="0.000" inputmode="decimal"><p class="admin-field__hint">En tránsito: <?php echo $esc($l['transito'].' '.$l['unidad']); ?></p></div>
    <?php endforeach; endif; ?>
-   <?php // El servidor exige motivo en toda acción; confirmar trae uno editable por omisión.
-   $etiquetaMotivo=$esRegularizacion?($accion==='confirmar'?'Nota de confirmación':'Motivo del rechazo'):'Motivo o diferencia observada'; ?>
-   <div class="admin-field almacen-transfer-wide"><label for="transfer-nota-<?php echo $tid.'-'.$accion; ?>"><?php echo $etiquetaMotivo; ?></label><textarea id="transfer-nota-<?php echo $tid.'-'.$accion; ?>" name="motivo" maxlength="230" required><?php echo $esRegularizacion&&$accion==='confirmar'?'Confirmado':''; ?></textarea></div>
+   <?php // El motivo es opcional en toda acción; confirmar trae uno editable por omisión.
+   $etiquetaMotivo=($esRegularizacion?($accion==='confirmar'?'Nota de confirmación':'Motivo del rechazo'):'Motivo o diferencia observada').' (opcional)'; ?>
+   <div class="admin-field almacen-transfer-wide"><label for="transfer-nota-<?php echo $tid.'-'.$accion; ?>"><?php echo $etiquetaMotivo; ?></label><textarea id="transfer-nota-<?php echo $tid.'-'.$accion; ?>" name="motivo" maxlength="230"><?php echo $esRegularizacion&&$accion==='confirmar'?'Confirmado':''; ?></textarea></div>
    <button type="submit" class="admin-btn <?php echo $tono==='cierra'?'admin-btn--danger':'admin-btn--primary'; ?>"><?php echo $esc($titulo); ?></button>
   </form>
  </details>

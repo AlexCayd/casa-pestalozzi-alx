@@ -20,9 +20,9 @@ try{
     $u=C::unidad('panaderia');$motor=new Services\Inventory\Almacenes($db,$actor,'contrasena');
     $r=$motor->crearArticulo('global',['nombre'=>'Artículo de recorrido HTTP M2 '.bin2hex(random_bytes(3)),'unidad'=>'pza','costo'=>'0.0000']);$a(!empty($r['ok']),'Preparar identidad única');$id=(int)$r['articulo_id'];
     $r=A::configurar('panaderia',$id,['componente'=>1,'elaborable'=>1,'almacenable'=>1,'produccion_previa'=>1],0);$a(!empty($r['ok']),'Preparar capacidades sin saldos');
-    $db->query("INSERT INTO productos(nombre) VALUES('Presentaciones HTTP M2')");$producto=(int)$db->insert_id;$o=$db->execute_query('SELECT categoria_id,area_id FROM ofertas_producto WHERE unidad_id=? LIMIT 1',[$u])->fetch_assoc();
+    $db->query("INSERT INTO productos(nombre) VALUES('Receta HTTP M2')");$producto=(int)$db->insert_id;$o=$db->execute_query('SELECT categoria_id,area_id FROM ofertas_producto WHERE unidad_id=? LIMIT 1',[$u])->fetch_assoc();
     $db->execute_query('INSERT INTO ofertas_producto(producto_id,unidad_id,categoria_id,precio,area_id,activo) VALUES(?,?,?,?,?,0)',[$producto,$u,$o['categoria_id'],'50.00',$o['area_id']]);$oferta=(int)$db->insert_id;
-    $db->execute_query('INSERT INTO oferta_datos_comerciales(oferta_id,nombre,descripcion,img) VALUES(?,?,?,NULL)',[$oferta,'Presentaciones HTTP M2','Oferta local sintética del recorrido']);
+    $db->execute_query('INSERT INTO oferta_datos_comerciales(oferta_id,nombre,descripcion,img) VALUES(?,?,?,NULL)',[$oferta,'Receta HTTP M2','Oferta local sintética del recorrido']);
     $lector=$f['cuentas']['lectura_panaderia'];$nivelLector=$db->execute_query('SELECT nivel FROM usuario_unidad_permisos WHERE usuario_id=? AND unidad_id=? AND modulo=?',[$lector['id'],$u,'productos'])->fetch_row()[0]??null;$db->execute_query('INSERT INTO usuario_unidad_permisos(usuario_id,unidad_id,modulo,nivel) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE nivel=VALUES(nivel)',[$lector['id'],$u,'productos','ver']);
     $huellaSaldo=static fn()=>hash('sha256',json_encode($db->query('SELECT * FROM almacen_articulos ORDER BY almacen_id,articulo_id')->fetch_all(MYSQLI_ASSOC)));$saldoAntes=$huellaSaldo();$movimientos=(int)$db->query('SELECT COUNT(*) FROM movimientos_inventario')->fetch_row()[0];
     session_destroy();
@@ -32,7 +32,7 @@ try{
     $retirada=$admin->request('GET','/admin/global/productos/presentaciones?id=1201');$a(in_array($retirada['status'],[403,404],true),'La ruta de presentaciones oficiales Global está retirada.');
     $a($admin->request('GET','/admin/panaderia/recetas/articulos/editar?id[]=1')['status']===400,'ID estructurado rechazado');
     $a($admin->request('GET','/admin/panaderia/recetas/articulos/editar?id=999999')['status']===404,'Artículo inexistente sin detalle interno');
-    $a($admin->request('GET','/admin/panaderia/menu/presentaciones?id=1001')['status']===404,'Oferta ajena rechazada');
+    $a($admin->request('GET','/admin/panaderia/menu/presentaciones?id='.$oferta)['status']===404,'La pantalla de presentaciones está retirada');
     $page=$admin->request('GET',$path);$csrf=ClienteInstalacion3E::token($page['body'],'m2_csrf');$config=['tipo'=>'preparacion']+ClienteInstalacion3E::form($page['body'],'clasificar');$bad=$config;$bad['m2_csrf']='invalido';
     $a($admin->request('POST',$path,$bad)['status']===403,'CSRF contextual inválido rechazado');
     $r=$admin->request('POST',$path,$config);$a($r['status']===303,'Guardar el uso con PRG');$page=$admin->request('GET',$path);$config=ClienteInstalacion3E::form($page['body'],'clasificar');
@@ -42,9 +42,13 @@ try{
     $a($admin->request('POST',$path,$data)['status']===303,'Doble envío de publicación idempotente');
     $a((int)$db->execute_query('SELECT COUNT(*) FROM articulo_recetas WHERE articulo_id=?',[$id])->fetch_row()[0]===1,'Una sola versión tras replay');
     $data['clave']=bin2hex(random_bytes(20));$a($admin->request('POST',$path,$data)['status']===422,'Revisión obsoleta no publica otra versión');
-    $pathP='/admin/panaderia/menu/presentaciones?id='.$oferta;$page=$admin->request('GET',$pathP);$pd=['m2_csrf'=>ClienteInstalacion3E::token($page['body'],'m2_csrf'),'revision'=>'0','clave'=>bin2hex(random_bytes(20)),'accion'=>'prever','presentacion_clave'=>'pieza','nombre'=>'Pieza terminada','precio'=>'50.00','componentes'=>[['articulo_id'=>$id,'cantidad'=>'1.000','unidad'=>'pza','modalidad'=>'almacenado']]];
-    $pr=$admin->request('POST',$pathP,$pd);$a($valid($pr)&&str_contains($pr['body'],'Desconocido'),'Costo desconocido explícito en previsión');$pd['accion']='publicar';$pd['confirmar']='1';$r=$admin->request('POST',$pathP,$pd);$a($r['status']===303,'Guardar presentación fuera de venta');
-    $pd['revision']='1';$pd['activo']='1';$pd['clave']=bin2hex(random_bytes(20));$a($admin->request('POST',$pathP,$pd)['status']===422,'No habilitar presentación sin origen y producción previa');
+    // Un platillo sin receta se configura en el editor tradicional (una sola receta por platillo).
+    $pathR='/admin/panaderia/recetas/editar?id='.$oferta;$page=$admin->request('GET',$pathR);$a($valid($page)&&!str_contains($page['body'],'/menu/presentaciones'),'El platillo sin receta abre el editor de receta');
+    $rd=['admin_csrf'=>ClienteInstalacion3E::token($page['body']),'comp'=>['ingrediente:'.$id],'comp_cant'=>['1.000']];
+    $r=$admin->request('POST',$pathR,$rd);$a(in_array($r['status'],[200,303],true),'Guardar la receta con una preparación: '.$r['status']);
+    $fila=$db->execute_query('SELECT rc.articulo_id,ca.version_receta_id FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=? AND r.activo=1',[$oferta])->fetch_all(MYSQLI_ASSOC);
+    $a(count($fila)===1&&(int)$fila[0]['articulo_id']===$id&&$fila[0]['version_receta_id']===null,'Producción previa almacenable se descuenta de existencias');
+    $rd['admin_csrf']='invalido';$a($admin->request('POST',$pathR,$rd)['status']===403,'CSRF del editor de receta');
     $consulta=new ClienteInstalacion3E();$clients[]=$consulta;$consulta->login($lector);$read=$consulta->request('GET',$path);$a($valid($read)&&str_contains($read['body'],'Solo consulta')&&!str_contains($read['body'],'>Guardar uso<'),'Lectura sin acciones de escritura');
     $readConfig=['tipo'=>'preparacion']+ClienteInstalacion3E::form($read['body'],'clasificar');$a(in_array($consulta->request('POST',$path,$readConfig)['status'],[403,303],true),'Solo consulta no guarda por POST');
     $a(in_array($consulta->request('GET','/admin/recetas/articulos/editar?id='.$id)['status'],[403,303],true),'Cuenta Panadería no accede al contexto Restaurante');

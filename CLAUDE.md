@@ -13,7 +13,9 @@ vigentes están en la [clasificación documental](docs/desarrollo/clasificacion-
   Transferencias (M0.5-B) y el Asistente IA, con consultas preensambladas por
   ámbito: Panadería pregunta por su caja, almacenes y menú; Global, por el
   consolidado de almacenes, sin ventas ([configuración](docs/config.md#asistente-ia)).
-- **A4 / M2**: Menú y recetas locales, artículos unificados y presentaciones;
+- **A4 / M2**: Menú y recetas locales (una receta por platillo) y artículos unificados;
+  las presentaciones de producto se retiraron
+  ([arquitectura §19](docs/arquitectura.md#19-retiro-de-presentaciones-una-receta-por-platillo));
   Productos de la casa y su publicación Global fueron retirados
   ([catálogo](docs/modulos/catalogo-comercial.md), [recetas](docs/modulos/recetas.md)).
 - **Finanzas**: Restaurante y Panadería (ventas en caja, referencias de
@@ -34,6 +36,9 @@ vigentes están en la [clasificación documental](docs/desarrollo/clasificacion-
 - **M3 (refactor de Almacenes)**: tipo de venta preparado/reventa, contenido por
   pieza, faltantes de venta con conciliación de origen y regularizaciones; ningún
   saldo es negativo ([arquitectura §16](docs/arquitectura.md#16-m3-tipo-de-venta-y-faltantes-de-inventario)).
+  Un faltante se resuelve con «Registrar entrada y conciliar» en un paso, y las
+  asociaciones artículo↔almacén y los orígenes de consumo son automáticos (entrada
+  y almacén predeterminado por área, [§20](docs/arquitectura.md#20-asociaciones-automáticas-y-entrada-con-conciliación)).
 - **M6 (Artículos y preparaciones)**: una lista de 15 por página con alta en un
   diálogo y una ficha única con «¿Cómo se obtiene?» y «Dónde se usa»; las capacidades
   siguen siendo el contrato del motor, pero se derivan

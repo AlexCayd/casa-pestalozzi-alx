@@ -211,7 +211,7 @@ $formData = $_POST ?? [];
         </section>
 
         <section class="admin-menu__panel admin-menu__panel--form admin-users-panel admin-panel admin-card" data-user-credential-section>
-            <div class="admin-menu__panel-head"><div><h3>Forma de acceso</h3><p>Se calcula automáticamente con el conjunto de permisos del usuario.</p></div></div>
+            <div class="admin-menu__panel-head"><div><h3>Forma de acceso</h3><p>Se calcula automáticamente con el conjunto de permisos del usuario.</p></div><?php if ($identityEditable && !$esSuper) : ?><button type="button" class="admin-btn admin-btn--secondary admin-btn--small" data-password-toggle-all aria-pressed="false"><svg class="admin-btn__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span data-password-toggle-all-text>Mostrar contraseñas</span></button><?php endif; ?></div>
             <p class="admin-tag admin-role admin-role--<?php echo $tipoAcceso === 'contrasena' ? 'admin' : ($tipoAcceso === 'nip' ? 'waiter' : 'cook'); ?>" data-user-credential-label><?php echo $tipoAcceso === 'contrasena' ? 'Contraseña requerida' : ($tipoAcceso === 'nip' ? 'Acceso operativo por NIP' : 'Sin acceso'); ?></p>
             <p class="admin-users-form__hint" data-user-credential-hint>Un permiso administrativo en cualquier ámbito requiere contraseña. El acceso solo operativo utiliza NIP y no abre el panel.</p>
             <?php if ($identityEditable && !$esSuper) : ?>

@@ -145,6 +145,12 @@ final class Faltantes
                 }
                 unset($o);
                 $f['origenes'] = $origenes;
+                // §20: destinos de «Registrar entrada y conciliar»: todo almacén activo del
+                // negocio dueño, el de consumo primero; donde aún no está, la entrada lo asocia.
+                // Una asociación desactivada a propósito no se ofrece: la entrada no la reactiva.
+                $f['almacenes_entrada'] = $this->sql('SELECT a.id almacen_id,a.nombre,aa.articulo_id IS NOT NULL asociado FROM almacenes a
+                    LEFT JOIN almacen_articulos aa ON aa.almacen_id=a.id AND aa.articulo_id=?
+                    WHERE a.unidad_id=? AND a.activo=1 AND (aa.articulo_id IS NULL OR aa.activo=1) ORDER BY a.id<>?,a.nombre,a.id', [$f['articulo_id'], $u, $f['almacen_id']])->get_result()->fetch_all(MYSQLI_ASSOC);
                 $f['disponible_propio'] = DecimalInventario::cantidad($cubrePropio);
                 // «Ningún almacén cubre este faltante» con lo que el negocio puede ver.
                 $f['cubierto_por_propios'] = $restante > 0 && $cubrePropio >= $restante;

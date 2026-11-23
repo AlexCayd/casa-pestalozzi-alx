@@ -34,8 +34,8 @@ final class ConsultasAlmacen
             $total=(int)$this->sql('SELECT COUNT(*) FROM ingredientes i'.$cond,$args)->get_result()->fetch_row()[0];
             $alertasCond=($where?implode(' AND ',$where).' AND ':'').$alertaSql;
             $totalAlertas=(int)$this->sql('SELECT COUNT(*) FROM ingredientes i WHERE '.$alertasCond,array_merge($args,$param))->get_result()->fetch_row()[0];
-            // Ordenar antes de paginar: solo prioriza alertas del alcance elegido.
-            $articulos=$this->sql('SELECT i.id AS articulo_id,i.nombre,i.unidad,i.contenido_pieza,i.costo,i.activo FROM ingredientes i'.$cond.' ORDER BY '.$alertaSql.' DESC,i.nombre,i.id LIMIT ? OFFSET ?',array_merge($args,$param,[$f['por_pagina'],($f['pagina']-1)*$f['por_pagina']]))->get_result()->fetch_all(MYSQLI_ASSOC);
+            // Alfabético y estable, ordenado antes de paginar; los bajo mínimo se aíslan con «Solo bajo mínimo».
+            $articulos=$this->sql('SELECT i.id AS articulo_id,i.nombre,i.unidad,i.contenido_pieza,i.costo,i.activo FROM ingredientes i'.$cond.' ORDER BY i.nombre,i.id LIMIT ? OFFSET ?',array_merge($args,[$f['por_pagina'],($f['pagina']-1)*$f['por_pagina']]))->get_result()->fetch_all(MYSQLI_ASSOC);
             $mapa=[];
             foreach($articulos as $i) {
                 $id=(int)$i['articulo_id']; $i['articulo_id']=$id;

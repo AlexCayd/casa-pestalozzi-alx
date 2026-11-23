@@ -18,8 +18,8 @@ módulos funcionales de los contratos preparados para desarrollo posterior.
 Usuarios y Almacenes comparten implementación en los tres ámbitos. Restaurante
 conserva su operación pública, menú, reservaciones, POS, KDS, cobro e informes.
 Panadería administra su menú y recetas; su caja de mostrador vende y cobra,
-registra horneadas y permite la anulación del día. La producción, catering y
-la integración de presentaciones a caja continúan en el [backlog](docs/backlog.md).
+registra horneadas y permite la anulación del día. La producción y el catering
+continúan en el [backlog](docs/backlog.md).
 Finanzas y Análisis incluyen vistas locales y comparativos Global de solo lectura.
 
 El menú original se reconstruye desde `database/menu-restaurante.sql` y sus

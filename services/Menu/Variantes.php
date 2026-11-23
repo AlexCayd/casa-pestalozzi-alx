@@ -372,9 +372,8 @@ final class Variantes
         return [
             'puede_composicion'=>\Classes\Auth::puede('productos','editar',$ctx),
             'puede_precio'=>\Classes\Auth::puede('menu','editar',$ctx),
-            'usa_presentaciones'=>(bool)$db->execute_query('SELECT id FROM oferta_presentaciones WHERE oferta_id=? AND unidad_id=? LIMIT 1',[$productoId,$unidadId])->fetch_row(),
             'composicion_unificada'=>(bool)$db->execute_query('SELECT ca.componente_id FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=? AND r.unidad_id=? AND r.activo=1 LIMIT 1',[$productoId,$unidadId])->fetch_row(),
-            'url_presentaciones'=>($ctx==='restaurante'?'/admin':'/admin/'.$ctx).'/menu/presentaciones?id='.$productoId,
+            'url_receta'=>($ctx==='restaurante'?'/admin':'/admin/'.$ctx).'/recetas/editar?id='.$productoId,
             'versiones_articulos'=>Producto::getDB()->execute_query("SELECT r.id,r.articulo_id,r.version,i.nombre,u.slug FROM articulo_recetas r JOIN ingredientes i ON i.id=r.articulo_id JOIN unidades u ON u.id=r.unidad_id WHERE r.publicada=1 AND (r.unidad_id=? OR u.slug='global') ORDER BY i.nombre,r.version DESC",[$unidadId])->fetch_all(MYSQLI_ASSOC),
             'producto_id' => $productoId,
             'oferta_id' => $productoId,
@@ -679,6 +678,8 @@ final class Variantes
                     $upd->close(); $ins->close(); $insAj->close();
                     $sobrantes=array_diff(array_keys($existentes),array_keys($conservados));
                     if ($sobrantes) $db->query('DELETE FROM producto_variantes WHERE oferta_id='.$productoId.' AND unidad_id='.$unidadId.' AND id IN ('.implode(',',array_map('intval',$sobrantes)).')');
+                    // §20: lo que agregan o sustituyen las variantes sale solo del almacén del área.
+                    \Services\Inventory\AlmacenesConsumo::completar($db,$productoId,$unidadId);
                     return ['guardado'=>true];
                 });
             });

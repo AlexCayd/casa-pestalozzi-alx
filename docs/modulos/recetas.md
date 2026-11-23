@@ -13,8 +13,8 @@ Global ya no tiene recetario comercial, publicación de recetas ni rutas de
 adaptación/restauración de estándares.
 
 Al crear una oferta nueva no se exige receta ni se inventa una composición. El
-negocio puede configurar después una receta operativa, presentación o variante en
-su propio contexto. Seleccionar orígenes físicos requiere las autorizaciones
+negocio puede configurar después su receta (una sola por platillo) o sus variantes
+en su propio contexto. Seleccionar orígenes físicos requiere las autorizaciones
 locales de Artículos e Inventario aplicables. No se crean asociaciones, existencias
 ni movimientos para completar una receta.
 
@@ -46,16 +46,17 @@ ciclos por artículo, dimensiones incompatibles, versiones ajenas, rendimientos
 inválidos y cantidades que no puedan expresarse en la precisión física.
 
 Marcar «Se elabora antes de vender» distingue planificación y servicio. Desde M3
-ni activar la presentación ni vender exige existencias terminadas: sin saldo, la
+ni guardar la receta ni vender exige existencias terminadas: sin saldo, la
 venta genera un faltante pendiente de origen como cualquier artículo. Publicar la
 elaboración no registra producción. Un vino se guarda como un solo artículo en ml
 con contenido por pieza de 750: la botella de reventa descuenta 750 ml y la copa
-150 ml del mismo saldo (arquitectura §16).
+150 ml del mismo saldo (arquitectura §16); copa y botella son productos distintos,
+cada uno con su receta.
 
-**Tipo de venta (M3).** Cada oferta es *preparado al momento* (receta o
-presentación) o *reventa* (un solo artículo almacenado por unidad vendida). En
-una reventa confirmada, la presentación o la receta legada aceptan un único
-componente almacenado de servicio y las variantes sólo pueden cambiar precio.
+**Tipo de venta (M3).** Cada oferta es *preparado al momento* (su receta) o
+*reventa* (un solo artículo almacenado por unidad vendida). En una reventa
+confirmada la receta acepta un único componente de existencias y las variantes
+sólo pueden cambiar precio.
 «Ingrediente» es la capacidad `componente` del artículo («Se usa como
 ingrediente»); un artículo puede ser ingrediente y reventa a la vez.
 
@@ -74,27 +75,34 @@ Ver [arquitectura](../arquitectura.md),
 [pruebas](../desarrollo/pruebas.md#cierre-m2).
 
 
-## Integración de composiciones UX-3
+## Receta única por platillo
 
+Un platillo tiene **una sola receta** activa y versionada (`recetas`,
+`receta_componentes`), editada en `/admin/recetas/editar` o
+`/admin/panaderia/recetas/editar`; las presentaciones se retiraron
+([arquitectura §19](../arquitectura.md#19-retiro-de-presentaciones-una-receta-por-platillo)).
 La elaboración de un **artículo** define un lote, rendimiento y componentes de una
-versión publicada. Una **presentación** define cantidades y modalidades por unidad
-vendida, precio y disponibilidad de una oferta. Los estándares comerciales de
-Productos de la casa son únicamente historia preservada por A4; ya no tienen
-adaptadores ni políticas operativas. No se fusionan identidades ni se convierten
-recetas al consultar o editar datos comerciales.
+versión publicada; la receta del platillo usa esos artículos por unidad vendida.
+Los estándares comerciales de Productos de la casa son únicamente historia
+preservada por A4. No se fusionan identidades ni se convierten recetas al
+consultar o editar datos comerciales.
 
-`ComposicionComercial` proyecta el mecanismo local vigente para la ficha y sus
-enlaces; no resuelve consumo. Las configuraciones comerciales nuevas utilizan el
-editor local de Presentaciones. Las recetas anteriores de Restaurante conservan
-su lector y escritor compatible versionado. Si una receta histórica contiene
-referencias que su editor no puede representar fielmente, sigue siendo consultable
-y se bloquea esa edición visual.
+El editor acepta ingredientes y preparaciones de Artículos y preparaciones. Al
+añadir una preparación, el servidor decide cómo se consume igual que en las
+elaboraciones: con receta publicada se desglosa con su versión más reciente; si se
+elabora antes de vender y lleva existencias, se descuenta de ellas. Lo que ya
+estaba en la receta conserva su elaboración fijada al guardar otra versión.
+Debajo, «¿De dónde sale cada ingrediente?» muestra el almacén de consumo de cada
+artículo hoja, incluidos los de las preparaciones desglosadas y las variantes. Al
+guardar se asigna solo con el almacén de consumo del área del producto (asociando el
+artículo si hace falta) o, sin él, con el único almacén donde está; la persona sólo
+elige cuando no hay regla ([almacenes](almacenes.md#almacén-de-consumo-por-área-20)).
 
-Las presentaciones vigentes usan versiones locales por oferta; la receta anterior
-se conserva y puede consultarse. Guardar nombre, descripción, imagen, precio u
-otros datos de oferta no publica ni convierte recetas. A4 no crea una composición
-operativa paralela ni transforma automáticamente recetas anteriores en
-presentaciones M2.
+`ComposicionComercial` proyecta en la ficha del producto si hay receta vigente o
+no y enlaza al editor; no resuelve consumo. Si una receta histórica contiene
+referencias que el editor no puede representar fielmente, sigue siendo
+consultable y se bloquea su edición visual. Guardar nombre, descripción, imagen,
+precio u otros datos de oferta no publica ni convierte recetas.
 
 La ficha de artículo y su listado usan `Articulos::estadoAdministrativo`, que
 consulta `cargarArticulo`, el mismo lector efectivo del motor. Distinguen origen
@@ -115,19 +123,14 @@ rechazan. El historial no acepta POST y enlaza a la ficha actual para preparar u
 versión nueva. Los nombres de artículos siguen siendo etiquetas del catálogo;
 las cantidades, identidades y versiones consultadas proceden del registro publicado.
 
-Las presentaciones que antiguamente se publicaron como estándares conservan sus
-versiones locales y referencias históricas. El código de venta no consulta
-`presentacion_estandares`; la autorización y validez se resuelven con la oferta y
-la versión local. Las ediciones locales añaden versiones sin reemplazar las
-anteriores, y los artículos inactivos ya referenciados siguen identificables en
-el historial.
+Las ediciones locales añaden versiones sin reemplazar las anteriores, y los
+artículos inactivos ya referenciados siguen identificables en el historial.
 
-Los retornos de UX-2 conservan selección de presentación al visitar variantes,
-filtros, origen y versiones consultadas. Todos los parámetros nuevos tienen rutas,
+Los retornos de UX-2 conservan filtros, origen y versiones consultadas. Todos los parámetros nuevos tienen rutas,
 formatos y pertenencia validados. No se añade persistencia de navegación ni SQL.
 
 El recorrido UX-3 de publicación oficial fue retirado en A4. Sus contratos
-operativos se sustituyen por preservación de recetas/presentaciones locales en
+operativos se sustituyen por preservación de recetas locales en
 `scripts/tests/run-menu-a4.php` y por los recorridos HTTP M2/A4.
 
 
@@ -195,7 +198,7 @@ no anunciar cambios falsos. Cancelar conserva valores y foco.
 
 «Dónde se utiliza» consulta hasta 20 referencias por sección y anuncia si hay más:
 elaboraciones publicadas propias/Global, preparaciones anteriores, recetas
-operativas, presentaciones, ajustes de variantes y asociaciones históricas.
+operativas, ajustes de variantes y asociaciones históricas.
 Cada familia exige sus permisos y contexto; no expone recetas privadas ajenas.
 Las versiones históricas de elaboraciones enlazan a la consulta inmutable; las
 referencias comerciales indican que su enlace abre la configuración actual.

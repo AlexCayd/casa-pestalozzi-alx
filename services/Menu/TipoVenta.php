@@ -21,7 +21,7 @@ final class TipoVenta
      * exactamente esta sentencia (lo verifica run-tipo-venta.php). Sólo toca
      * ofertas en «sugerido»: nunca reescribe una decisión humana.
      */
-    public const SQL_SUGERIR = "UPDATE ofertas_producto o SET o.tipo_venta=IF(NOT EXISTS(SELECT 1 FROM variante_ajustes va WHERE va.oferta_id=o.id AND va.unidad_id=o.unidad_id) AND (CASE WHEN EXISTS(SELECT 1 FROM oferta_presentaciones p JOIN presentacion_versiones v ON v.presentacion_id=p.id AND v.publicada=1 WHERE p.oferta_id=o.id AND p.unidad_id=o.unidad_id) THEN NOT EXISTS(SELECT 1 FROM oferta_presentaciones p JOIN presentacion_versiones v ON v.presentacion_id=p.id AND v.publicada=1 AND v.version=(SELECT MAX(v2.version) FROM presentacion_versiones v2 WHERE v2.presentacion_id=p.id AND v2.publicada=1) WHERE p.oferta_id=o.id AND p.unidad_id=o.unidad_id AND ((SELECT COUNT(*) FROM presentacion_componentes c WHERE c.version_id=v.id)<>1 OR NOT EXISTS(SELECT 1 FROM presentacion_componentes c WHERE c.version_id=v.id AND c.modalidad='almacenado' AND c.etapa='servicio' AND c.unidad='pza' AND c.cantidad=1))) WHEN EXISTS(SELECT 1 FROM recetas r WHERE r.oferta_id=o.id AND r.unidad_id=o.unidad_id AND r.activo=1) THEN (SELECT COUNT(*) FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id WHERE r.oferta_id=o.id AND r.unidad_id=o.unidad_id AND r.activo=1)=1 AND EXISTS(SELECT 1 FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id JOIN ingredientes i ON i.id=rc.articulo_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=o.id AND r.unidad_id=o.unidad_id AND r.activo=1 AND rc.subreceta_id IS NULL AND ca.componente_id IS NULL AND i.unidad='pza' AND rc.cantidad=1) ELSE 0 END),'reventa','preparado') WHERE o.tipo_venta_estado='sugerido'";
+    public const SQL_SUGERIR = "UPDATE ofertas_producto o SET o.tipo_venta=IF(NOT EXISTS(SELECT 1 FROM variante_ajustes va WHERE va.oferta_id=o.id AND va.unidad_id=o.unidad_id) AND (CASE WHEN EXISTS(SELECT 1 FROM recetas r WHERE r.oferta_id=o.id AND r.unidad_id=o.unidad_id AND r.activo=1) THEN (SELECT COUNT(*) FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id WHERE r.oferta_id=o.id AND r.unidad_id=o.unidad_id AND r.activo=1)=1 AND EXISTS(SELECT 1 FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id JOIN ingredientes i ON i.id=rc.articulo_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=o.id AND r.unidad_id=o.unidad_id AND r.activo=1 AND rc.subreceta_id IS NULL AND ca.componente_id IS NULL AND i.unidad='pza' AND rc.cantidad=1) ELSE 0 END),'reventa','preparado') WHERE o.tipo_venta_estado='sugerido'";
 
     public static function sugerir(\mysqli $db): int
     {
@@ -52,18 +52,6 @@ final class TipoVenta
         return $t['tipo_venta'] === 'reventa' && $t['tipo_venta_estado'] === 'confirmado';
     }
 
-    /** Componentes de una versión de presentación: [{modalidad,etapa,...}]. */
-    public static function validarPresentacion(array $componentes): void
-    {
-        if (count($componentes) !== 1) {
-            throw new InventarioError('REVENTA_COMPOSICION', 'Un producto de reventa descuenta un solo artículo almacenado por unidad vendida.');
-        }
-        $c = array_values($componentes)[0];
-        if (($c['modalidad'] ?? '') !== 'almacenado' || ($c['etapa'] ?? 'servicio') !== 'servicio') {
-            throw new InventarioError('REVENTA_COMPOSICION', 'En un producto de reventa el artículo se descuenta de existencias al servir, sin elaboración.');
-        }
-    }
-
     /** Componentes normalizados de RecetasOferta: [{articulo_id,subreceta_id,version_receta_id}]. */
     public static function validarReceta(array $componentes): void
     {
@@ -84,16 +72,11 @@ final class TipoVenta
         }
     }
 
-    /** Composición vigente completa (presentaciones o receta) y variantes. */
+    /** Receta activa completa y variantes. */
     public static function exigirReventaValida(int $oferta, int $u): void
     {
-        $versiones = A::sql('SELECT v.id FROM oferta_presentaciones p JOIN presentacion_versiones v ON v.presentacion_id=p.id AND v.publicada=1 AND v.version=(SELECT MAX(v2.version) FROM presentacion_versiones v2 WHERE v2.presentacion_id=p.id AND v2.publicada=1) WHERE p.oferta_id=? AND p.unidad_id=?', [$oferta, $u])->get_result()->fetch_all(MYSQLI_ASSOC);
-        if ($versiones) {
-            foreach ($versiones as $v) self::validarPresentacion(PresentacionesOferta::componentes((int)$v['id']));
-        } else {
-            $receta = A::sql('SELECT rc.articulo_id,rc.subreceta_id,ca.version_receta_id FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=? AND r.unidad_id=? AND r.activo=1 ORDER BY rc.id', [$oferta, $u])->get_result()->fetch_all(MYSQLI_ASSOC);
-            self::validarReceta($receta);
-        }
+        $receta = A::sql('SELECT rc.articulo_id,rc.subreceta_id,ca.version_receta_id FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id WHERE r.oferta_id=? AND r.unidad_id=? AND r.activo=1 ORDER BY rc.id', [$oferta, $u])->get_result()->fetch_all(MYSQLI_ASSOC);
+        self::validarReceta($receta);
         self::validarVariantes((bool)A::sql('SELECT 1 FROM variante_ajustes WHERE oferta_id=? AND unidad_id=? LIMIT 1', [$oferta, $u])->get_result()->fetch_row());
     }
 

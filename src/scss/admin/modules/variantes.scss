@@ -582,22 +582,42 @@
       font-weight: 600;
     }
 
+    // Grupo de tres acciones paralelas: una sola fila que parte en renglones
+    // enteros (nunca un botón solo a media fila) y el mismo ancho mínimo para
+    // que Cambiar, Agregar y Quitar se lean como un conjunto.
     &__atajos {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
+      margin-top: 4px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--admin-border-soft);
 
       // `.admin-btn--small` pide 12 px, pero en un <button> lo pisa
       // `.admin-body button { font: inherit }` y salían a 16: tres atajos más
       // grandes que el ajuste que crean. Aquí se le devuelve su cuerpo.
       .admin-btn {
         display: inline-flex;
+        flex: 0 1 auto;
         align-items: center;
+        justify-content: center;
         gap: 6px;
+        min-width: 168px;
         min-height: 40px;
         font-size: 12px;
         font-weight: 600;
+        white-space: nowrap;
       }
+    }
+
+    &__atajos-rotulo {
+      margin-right: 4px;
+      color: var(--admin-muted);
+      font-family: var(--admin-font-mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
     }
   }
 
@@ -734,6 +754,28 @@
       }
     }
 
+    // Fila propia a todo el ancho: etiqueta a la izquierda y selector que
+    // ocupa el resto, a la misma altura (44 px) que el resto de controles.
+    &__version {
+      display: flex;
+      flex: 1 1 100%;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      min-width: 0;
+
+      select {
+        flex: 1 1 220px;
+        min-width: 0;
+        max-width: 420px;
+      }
+    }
+
+    &__version-rotulo {
+      color: var(--admin-muted);
+      font-size: 12px;
+    }
+
     &__unidad {
       min-width: 2ch;
       color: var(--admin-muted);
@@ -779,6 +821,9 @@
     position: fixed;
     z-index: 300;
     display: grid;
+    // La fila de la lista debe poder encogerse: con `auto` crecía hasta su contenido,
+    // el contenedor la recortaba (overflow:hidden) y la lista nunca desbordaba.
+    grid-template-rows: auto minmax(0, 1fr);
     max-height: min(380px, 60vh);
     overflow: hidden;
     border: 1px solid var(--admin-border);
@@ -1180,6 +1225,14 @@
       grid-template-areas:
         "base nombre precio borrar"
         "icono receta receta receta";
+    }
+
+    // En móvil los tres atajos se apilan a lo ancho y en el mismo orden: un
+    // objetivo táctil grande por acción en vez de dos a medias.
+    .admin-vopcion__atajos {
+      .admin-btn {
+        flex: 1 1 100%;
+      }
     }
 
     .admin-vopcion__icono { grid-area: icono; }

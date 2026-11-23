@@ -93,6 +93,16 @@ final class AdministracionAlmacenes
                 }
                 return $this->transferencias->ejecutar($ctx,$comando,$doc);
             }
+            if($accion==='almacenes_area'){
+                if(array_diff(array_keys($datos),['admin_csrf','accion','volver_vista','volver_filtros','areas']))throw new InventarioError('DATOS_INVALIDOS','Campos no permitidos.');
+                if(!is_array($datos['areas']??null))throw new InventarioError('DATOS_INVALIDOS','Elige un almacén para cada área.');
+                return AlmacenesConsumo::fijarPorArea($ctx,$datos['areas']);
+            }
+            if($accion==='entrada_conciliar'){
+                $permitidas=['faltante_id','version','restante','clave','almacen_id','cantidad','piezas','costo_unitario','costo_por','proveedor_id'];
+                if(array_diff(array_keys($datos),array_merge(['admin_csrf','accion','volver_vista','volver_filtros'],$permitidas)))throw new InventarioError('DATOS_INVALIDOS','Campos de la entrada no permitidos.');
+                return $this->entradaYConciliar($ctx,array_intersect_key($datos,array_flip($permitidas)));
+            }
             if($accion==='conciliar_faltante'){
                 $permitidas=['faltante_id','version','clave','asignaciones'];
                 if(array_diff(array_keys($datos),array_merge(['admin_csrf','accion','volver_vista','volver_filtros'],$permitidas)))throw new InventarioError('DATOS_INVALIDOS','Campos de conciliación no permitidos.');
@@ -139,21 +149,7 @@ final class AdministracionAlmacenes
                     return $this->motor->configurarAsociacion($ctx,$id('almacen_id'),$id('articulo_id'),['minimo'=>self::texto($datos,'minimo'),'activo'=>isset($datos['activo'])]);
                 case 'entrada':
                 case 'merma':
-                    $linea=['almacen_id'=>$id('almacen_id'),'articulo_id'=>$id('articulo_id')];
-                    $pieza=null;
-                    if(self::texto($datos,'piezas',false)!==''){
-                        // Captura en piezas (8 botellas + 450 ml): el motor sólo recibe la unidad base.
-                        $pieza=$this->contenidoPieza($linea['articulo_id']);
-                        $linea['cantidad']=self::enUnidadBase(self::texto($datos,'piezas'),self::texto($datos,'cantidad',false),$pieza);
-                    } else $linea['cantidad']=self::texto($datos,'cantidad');
-                    if ($accion==='entrada' && isset($datos['costo_unitario']) && $datos['costo_unitario']!=='') {
-                        $costo=self::texto($datos,'costo_unitario');
-                        if(($datos['costo_por']??'')==='pieza'){
-                            $pieza??=$this->contenidoPieza($linea['articulo_id']);
-                            $costo=self::costoPorUnidadBase($costo,$pieza);
-                        } elseif(isset($datos['costo_por']) && !in_array($datos['costo_por'],['','unidad'],true)) throw new InventarioError('DATOS_INVALIDOS','Indica si el costo es por pieza o por unidad.');
-                        $linea['costo_unitario']=$costo;
-                    }
+                    $linea=$this->lineaMovimiento($accion,$datos);
                     $clave=self::texto($datos,'clave');
                     $documento=['clave'=>$clave,'referencia'=>$clave,'origen'=>'admin_almacenes','motivo'=>$accion==='merma'?self::texto($datos,'motivo'):'operacion_administrativa','nota'=>self::texto($datos,'nota',false),'lineas'=>[$linea]];
                     if($accion==='entrada' && self::texto($datos,'proveedor_id',false)!=='') {
@@ -171,6 +167,66 @@ final class AdministracionAlmacenes
                     throw new InventarioError('ACCION_INVALIDA','La operación solicitada no está disponible.');
             }
         } catch (\Throwable $e) { return Almacenes::errorLectura($e) + ['confirmado'=>false]; }
+    }
+
+    /**
+     * Línea de entrada o merma tal como la captura el formulario: cantidad en la unidad
+     * base o en piezas más lo suelto, y en la entrada el precio por unidad o por pieza.
+     */
+    private function lineaMovimiento(string $accion,array $datos): array
+    {
+        $linea=['almacen_id'=>self::id($datos['almacen_id']??null),'articulo_id'=>self::id($datos['articulo_id']??null)];
+        $pieza=null;
+        if(self::texto($datos,'piezas',false)!==''){
+            // Captura en piezas (8 botellas + 450 ml): el motor sólo recibe la unidad base.
+            $pieza=$this->contenidoPieza($linea['articulo_id']);
+            $linea['cantidad']=self::enUnidadBase(self::texto($datos,'piezas'),self::texto($datos,'cantidad',false),$pieza);
+        } else $linea['cantidad']=self::texto($datos,'cantidad');
+        if ($accion==='entrada' && isset($datos['costo_unitario']) && $datos['costo_unitario']!=='') {
+            $costo=self::texto($datos,'costo_unitario');
+            if(($datos['costo_por']??'')==='pieza'){
+                $pieza??=$this->contenidoPieza($linea['articulo_id']);
+                $costo=self::costoPorUnidadBase($costo,$pieza);
+            } elseif(isset($datos['costo_por']) && !in_array($datos['costo_por'],['','unidad'],true)) throw new InventarioError('DATOS_INVALIDOS','Indica si el costo es por pieza o por unidad.');
+            $linea['costo_unitario']=$costo;
+        }
+        return $linea;
+    }
+
+    /**
+     * §20: un faltante sin existencias se resuelve en un paso. Registra la entrada en un
+     * almacén del negocio dueño del faltante (asociándolo si hace falta) y concilia desde
+     * ahí lo pendiente, en una sola transacción: si cualquiera de las dos partes falla no
+     * queda ninguna. Cada parte conserva su idempotencia con una clave derivada.
+     */
+    private function entradaYConciliar(string $ctx,array $datos): array
+    {
+        return TransaccionInventario::ejecutar($this->db,function()use($ctx,$datos):array {
+            $clave=self::texto($datos,'clave');
+            if(!preg_match('/^[a-zA-Z0-9_-]{16,76}$/D',$clave)) throw new InventarioError('CLAVE_INVALIDA','Recarga la bandeja para obtener una solicitud válida.');
+            $faltante=self::id($datos['faltante_id']??null);
+            // Un ID ajeno o fuera de los negocios que venden se rechaza igual que uno inexistente.
+            $f=$this->db->execute_query("SELECT f.unidad_id,f.articulo_id,us.slug FROM faltantes_inventario f JOIN unidades us ON us.id=f.unidad_id WHERE f.id=? AND us.slug IN('restaurante','panaderia')",[$faltante])->fetch_assoc();
+            if(!$f||($ctx!=='global'&&$f['slug']!==$ctx)) throw new InventarioError('RECURSO_NO_ENCONTRADO','No se encontró el faltante autorizado.');
+            $almacen=self::id($datos['almacen_id']??null);
+            $propio=$this->db->execute_query('SELECT 1 FROM almacenes WHERE id=? AND unidad_id=? AND activo=1',[$almacen,(int)$f['unidad_id']])->fetch_row();
+            if(!$propio) throw new InventarioError('ALMACEN_INVALIDO','Registra la entrada en un almacén activo de '.(\Services\Security\Contextos::NOMBRES[$f['slug']]??'este negocio').'.');
+            $linea=$this->lineaMovimiento('entrada',$datos+['articulo_id'=>(string)$f['articulo_id']]);
+            $restante=DecimalInventario::leer(self::texto($datos,'restante'));
+            if($restante<=0) throw new InventarioError('DATOS_INVALIDOS','No queda nada por conciliar en este faltante.');
+            if(DecimalInventario::leer($linea['cantidad'])<$restante) throw new InventarioError('CANTIDAD_INSUFICIENTE','La entrada debe cubrir al menos lo que falta conciliar ('.DecimalInventario::cantidad($restante).').');
+            $documento=['clave'=>$clave.'-e','referencia'=>$clave.'-e','origen'=>'admin_almacenes','motivo'=>'operacion_administrativa','nota'=>'Entrada para conciliar el faltante #'.$faltante,'lineas'=>[$linea]];
+            $ctxEntrada=$this->contextoAlmacen($almacen,$ctx);
+            if(self::texto($datos,'proveedor_id',false)!==''){
+                if(!isset($linea['costo_unitario'])) throw new InventarioError('COSTO_REQUERIDO','Indica el costo de esta entrada para registrarla en el historial del proveedor.');
+                $entrada=$this->entradaConProveedor($ctxEntrada,$documento,self::id($datos['proveedor_id']));
+            } else $entrada=$this->motor->registrarEntrada($ctxEntrada,$documento);
+            if(($entrada['ok']??null)===false) throw new InventarioError((string)($entrada['codigo']??'ENTRADA_RECHAZADA'),(string)($entrada['mensaje']??'No se registró la entrada.'));
+            $conciliacion=$this->faltantes->conciliar($ctx,['faltante_id'=>(string)$faltante,'version'=>self::texto($datos,'version'),'clave'=>$clave.'-c','asignaciones'=>[['almacen_id'=>(string)$almacen,'cantidad'=>DecimalInventario::cantidad($restante)]]]);
+            if(($conciliacion['ok']??null)===false) throw new InventarioError((string)($conciliacion['codigo']??'CONCILIACION_RECHAZADA'),(string)($conciliacion['mensaje']??'No se concilió el faltante.'));
+            foreach(['ok','confirmado','pendiente'] as $k)unset($entrada[$k],$conciliacion[$k]);
+            return ['codigo'=>'ENTRADA_CONCILIADA','faltante_id'=>$faltante,'entrada'=>$entrada,'conciliacion'=>$conciliacion,'asociados'=>$entrada['asociados']??[],'reintento'=>!empty($entrada['reintento'])&&!empty($conciliacion['reintento'])];
+        });
     }
 
     /**

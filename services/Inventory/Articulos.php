@@ -61,18 +61,16 @@ final class Articulos
         return ['articulos'=>$rows,'total'=>$total,'pagina'=>$pagina,'paginas'=>max(1,(int)ceil($total/self::POR_PAGINA)),'tipo'=>$tipo];
     }
     /**
-     * Composición vigente por oferta: la última versión publicada de cada presentación
-     * o, si la oferta no tiene presentaciones, su receta activa (la misma regla de
-     * ComposicionComercial). En Global es la lectura consolidada de los negocios (§18).
+     * Composición vigente por oferta: su receta activa, la única que tiene un platillo.
+     * En Global es la lectura consolidada de los negocios (§18).
      * @return array{0:string,1:list<int>} subconsulta (articulo_id, oferta_id, unidad_id, cantidad, unidad, origen, ref_id, ref_nombre) y sus parámetros
      */
     private static function usoVigente(string $ctx,?array $ids): array
     {
         $u=C::unidad($ctx);$global=$ctx==='global';$in=$ids?implode(',',array_fill(0,count($ids),'?')):'';$ids=$ids??[];
-        $presentaciones="SELECT pc.articulo_id,p.oferta_id,p.unidad_id,pc.cantidad,pc.unidad,'presentacion' origen,p.id ref_id,p.nombre ref_nombre FROM presentacion_componentes pc JOIN presentacion_versiones v ON v.id=pc.version_id AND v.publicada=1 JOIN oferta_presentaciones p ON p.id=v.presentacion_id AND p.unidad_id=v.unidad_id WHERE v.version=(SELECT MAX(v2.version) FROM presentacion_versiones v2 WHERE v2.presentacion_id=p.id AND v2.publicada=1)".($global?'':' AND p.unidad_id=?').($ids?" AND pc.articulo_id IN ($in)":'');
-        $recetas="SELECT ia.id articulo_id,r.oferta_id,r.unidad_id,rc.cantidad,ia.unidad,'receta' origen,r.id ref_id,NULL ref_nombre FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id JOIN ingredientes ia ON ia.id=COALESCE(ca.articulo_id,rc.articulo_id) WHERE r.activo=1 AND NOT EXISTS(SELECT 1 FROM oferta_presentaciones p2 JOIN presentacion_versiones v3 ON v3.presentacion_id=p2.id AND v3.publicada=1 WHERE p2.oferta_id=r.oferta_id AND p2.unidad_id=r.unidad_id)".($global?'':' AND r.unidad_id=?').($ids?" AND ia.id IN ($in)":'');
+        $recetas="SELECT ia.id articulo_id,r.oferta_id,r.unidad_id,rc.cantidad,ia.unidad,'receta' origen,r.id ref_id,NULL ref_nombre FROM recetas r JOIN receta_componentes rc ON rc.receta_id=r.id AND rc.unidad_id=r.unidad_id LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=rc.id JOIN ingredientes ia ON ia.id=COALESCE(ca.articulo_id,rc.articulo_id) WHERE r.activo=1".($global?'':' AND r.unidad_id=?').($ids?" AND ia.id IN ($in)":'');
         $alcance=$global?[]:[$u];
-        return ["{$presentaciones} UNION ALL {$recetas}",array_merge($alcance,$ids,$alcance,$ids)];
+        return [$recetas,array_merge($alcance,$ids)];
     }
     /** Conteos de uso vigente para una página de la lista: tres consultas, sin importar cuántas filas. */
     private static function usoLote(string $ctx,array $ids): array
@@ -103,9 +101,7 @@ final class Articulos
             [$vigente,$pv]=self::usoVigente($ctx,[$id]);
             $productos=self::sql("SELECT x.oferta_id,x.cantidad,x.unidad,x.origen,x.ref_id,x.ref_nombre,o.tipo_venta,o.tipo_venta_estado,po.nombre producto,u.slug FROM ({$vigente}) x JOIN ofertas_producto o ON o.id=x.oferta_id AND o.unidad_id=x.unidad_id JOIN productos_oferta po ON po.oferta_id=o.id JOIN unidades u ON u.id=o.unidad_id ORDER BY u.slug,po.nombre,x.ref_nombre,x.ref_id LIMIT ".($limite+1),$pv)->get_result()->fetch_all(MYSQLI_ASSOC);
             foreach($productos as &$p){
-                $p['url']=$p['origen']==='presentacion'
-                    ?($puede('menu',$p['slug'])&&$puede('productos',$p['slug'])?$raiz($p['slug']).'/menu/presentaciones?'.http_build_query(['id'=>$p['oferta_id'],'presentacion'=>$p['ref_id']]):null)
-                    :($puede('productos',$p['slug'])?$raiz($p['slug']).'/recetas/editar?'.http_build_query(['id'=>$p['oferta_id']]):null);
+                $p['url']=$puede('productos',$p['slug'])?$raiz($p['slug']).'/recetas/editar?'.http_build_query(['id'=>$p['oferta_id']]):null;
             }unset($p);
             $elaboraciones=self::sql("SELECT r.id version_id,r.articulo_id,r.version,i.nombre,u.slug,c.cantidad,c.unidad,0 anterior FROM articulo_receta_componentes c JOIN articulo_recetas r ON r.id=c.receta_id AND r.publicada=1 JOIN ingredientes i ON i.id=r.articulo_id JOIN unidades u ON u.id=r.unidad_id WHERE c.articulo_id=? AND r.version=(SELECT MAX(r2.version) FROM articulo_recetas r2 WHERE r2.articulo_id=r.articulo_id AND r2.unidad_id=r.unidad_id AND r2.publicada=1)".($global?'':" AND (r.unidad_id=? OR u.slug='global')")." ORDER BY i.nombre,r.id LIMIT ".($limite+1),$global?[$id]:[$id,$u])->get_result()->fetch_all(MYSQLI_ASSOC);
             foreach($elaboraciones as &$e){
@@ -134,7 +130,6 @@ final class Articulos
             $out['elaboraciones']=self::sql("SELECT DISTINCT r.id,r.articulo_id,r.version,i.nombre FROM articulo_receta_componentes c JOIN articulo_recetas r ON r.id=c.receta_id JOIN ingredientes i ON i.id=r.articulo_id JOIN unidades u ON u.id=r.unidad_id WHERE c.articulo_id=? AND r.publicada=1 AND (r.unidad_id=? OR u.slug='global') ORDER BY r.id DESC LIMIT 21",[$id,$u])->get_result()->fetch_all(MYSQLI_ASSOC);
             $out['anteriores']=self::sql('SELECT DISTINCT s.id,s.nombre FROM subreceta_ingredientes c JOIN subrecetas s ON s.id=c.subreceta_id AND s.unidad_id=c.unidad_id WHERE c.articulo_id=? AND s.unidad_id=? ORDER BY s.id DESC LIMIT 21',[$id,$u])->get_result()->fetch_all(MYSQLI_ASSOC);
             if(\Classes\Auth::puede('menu','ver',$ctx)&&$ctx!=='global'){
-                $out['presentaciones']=self::sql('SELECT DISTINCT p.id,p.oferta_id,p.nombre,v.version FROM presentacion_componentes c JOIN presentacion_versiones v ON v.id=c.version_id JOIN oferta_presentaciones p ON p.id=v.presentacion_id AND p.unidad_id=v.unidad_id WHERE c.articulo_id=? AND p.unidad_id=? AND v.publicada=1 ORDER BY v.version DESC,p.id LIMIT 21',[$id,$u])->get_result()->fetch_all(MYSQLI_ASSOC);
                 $out['variantes']=self::sql('SELECT DISTINCT v.id,v.oferta_id,v.nombre FROM variante_ajustes a JOIN producto_variantes v ON v.id=a.variante_id AND v.unidad_id=a.unidad_id WHERE (a.articulo_id=? OR a.articulo_nuevo_id=?) AND v.unidad_id=? ORDER BY v.id DESC LIMIT 21',[$id,$id,$u])->get_result()->fetch_all(MYSQLI_ASSOC);
                 $out['recetas']=self::sql('SELECT DISTINCT r.id,r.oferta_id,r.version,p.nombre FROM receta_componentes c LEFT JOIN receta_componentes_articulos ca ON ca.componente_id=c.id JOIN recetas r ON r.id=c.receta_id AND r.unidad_id=c.unidad_id JOIN productos_oferta p ON p.oferta_id=r.oferta_id WHERE (c.articulo_id=? OR ca.articulo_id=?) AND r.unidad_id=? ORDER BY r.version DESC,r.id DESC LIMIT 21',[$id,$id,$u])->get_result()->fetch_all(MYSQLI_ASSOC);
             }
@@ -275,13 +270,24 @@ final class Articulos
             $result=['ok'=>true,'version_id'=>$rid,'version'=>$version,'revision'=>$revision+1,'plan'=>$plan];self::recordar($u,$clave,$hash,$result);return $result;
         });
     }
-    public static function componentes(mixed $raw): array
+    /**
+     * Con `$u` (negocio que captura), una fila sin unidad o sin modalidad las toma del
+     * artículo: la unidad registrada y, si es una preparación que no se guarda ya hecha,
+     * su última elaboración publicada. Así la receta no pide al usuario datos que el
+     * sistema ya conoce. Sin `$u` o con los campos presentes se valida como siempre.
+     */
+    public static function componentes(mixed $raw,?int $u=null): array
     {
         if(!is_array($raw)||!array_is_list($raw)||$raw===[]||count($raw)>100)self::error('COMPONENTES_INVALIDOS','Agrega de uno a cien componentes.');
         $out=[];
         foreach($raw as $h){
             if(!is_array($h))self::error('COMPONENTE_INVALIDO','Revisa cada componente.');
             $id=filter_var($h['articulo_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$id)self::error('ARTICULO_INVALIDO','Selecciona un artículo existente.');
+            if($u!==null&&(($h['unidad']??'')===''||($h['modalidad']??'')==='')){
+                $d=self::derivarComponente((int)$id,$u);
+                if(($h['unidad']??'')==='')$h['unidad']=$d['unidad'];
+                if(($h['modalidad']??'')===''){$h['modalidad']=$d['modalidad'];$h['version_receta_id']=$d['version_receta_id'];}
+            }
             $modo=$h['modalidad']??'';if(!in_array($modo,['almacenado','desglosar'],true))self::error('MODALIDAD_INVALIDA','Elige cómo se consume el componente.');
             $v=$h['version_receta_id']??null;$v=$v===''?null:$v;
             if($modo==='desglosar' && !filter_var($v,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]))self::error('VERSION_REQUERIDA','Selecciona la versión de elaboración.');
@@ -290,6 +296,19 @@ final class Articulos
             $out[]=['articulo_id'=>(int)$id,'cantidad'=>self::positivo($h['cantidad']??null),'unidad'=>self::medida($h['unidad']??null),'modalidad'=>$modo,'version_receta_id'=>$v===null?null:(int)$v,'merma'=>DecimalInventario::cantidad($merma)];
         }
         return $out;
+    }
+    /** Unidad registrada y modalidad que corresponde a un artículo usado como ingrediente. */
+    public static function derivarComponente(int $id,int $u): array
+    {
+        $a=self::cargarArticulo($id,$u);if(!$a)self::error('ARTICULO_INVALIDO','Selecciona un artículo existente.');
+        $d=['unidad'=>$a['unidad'],'modalidad'=>'almacenado','version_receta_id'=>null];
+        // Una preparación con producción previa y almacenable ya está hecha en existencias: se descuenta tal cual.
+        if(!empty($a['produccion_previa'])&&!empty($a['almacenable']))return $d;
+        $c=self::sql("SELECT COALESCE(c.elaborable,g.elaborable,0) elaborable FROM ingredientes i LEFT JOIN articulo_configuraciones c ON c.articulo_id=i.id AND c.unidad_id=? LEFT JOIN articulo_configuraciones g ON g.articulo_id=i.id AND g.unidad_id=(SELECT id FROM unidades WHERE slug='global') WHERE i.id=?",[$u,$id])->get_result()->fetch_assoc();
+        if(!$c||!(int)$c['elaborable'])return $d;
+        $v=self::sql("SELECT r.id FROM articulo_recetas r JOIN unidades ur ON ur.id=r.unidad_id WHERE r.articulo_id=? AND r.publicada=1 AND (r.unidad_id=? OR ur.slug='global') ORDER BY (r.unidad_id=?) DESC,r.version DESC LIMIT 1",[$id,$u,$u])->get_result()->fetch_assoc();
+        if($v){$d['modalidad']='desglosar';$d['version_receta_id']=(int)$v['id'];}
+        return $d;
     }
     public static function preparacionesPendientes(string $ctx): array
     {
