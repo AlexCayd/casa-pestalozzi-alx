@@ -393,21 +393,31 @@
  * Inicio de cada ámbito (views/admin/contextos/inicio.php).
  *
  * Tres niveles y nada más: el ámbito en grande (titular de página), el rótulo
- * de cada grupo en mono con su cuenta y un filete, y las teselas. Las del
- * primer grupo —lo que se hace a diario— son grandes, con el icono en relleno
- * de tinta; el resto, compactas, con el icono en una caja tenue. Sin
+ * de cada grupo en mono con su cuenta y un filete, y las teselas. Sin
  * descripciones: el título y el icono bastan para reconocer un módulo que se
  * usa todos los días, y la cuadrícula se lee de un vistazo.
+ *
+ * Todas las teselas son la MISMA pieza, con el mismo peso: antes el primer
+ * grupo iba en teselas grandes y el resto en compactas, y un módulo de uso
+ * diario que caía en otro grupo (Almacenes, Finanzas) parecía secundario. La
+ * jerarquía ahora la da el orden: una sola rejilla continua, de lo diario a lo
+ * ocasional (InicioAdministrativo::porFrecuencia), con el grupo como etiqueta
+ * en cada tesela. Sin bandas por grupo no quedan huecos al final de cada fila
+ * y los módulos del día caben en la primera pantalla.
+ *
+ * La cabecera es más baja que antes (84 → 60 px de titular) por la misma
+ * razón: el inicio es un tablero para ir a otro sitio, y cada renglón de
+ * titular era un renglón de módulos menos a la vista.
  */
 .admin-inicio {
   display: grid;
-  gap: clamp(28px, 4vw, 44px);
+  gap: clamp(22px, 3vw, 32px);
 }
 
 .admin-inicio__cabeza {
   display: grid;
-  gap: 6px;
-  padding-bottom: clamp(18px, 3vw, 28px);
+  gap: 4px;
+  padding-bottom: clamp(14px, 2vw, 20px);
   border-bottom: 1px solid var(--admin-border-soft);
 }
 
@@ -424,14 +434,14 @@
   margin: 0;
   color: var(--admin-text);
   font-family: var(--admin-font-titular);
-  font-size: clamp(44px, 6.4vw, 84px);
+  font-size: clamp(38px, 4.6vw, 60px);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 0.95;
 }
 
 .admin-body .admin-inicio__cuenta {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--admin-muted);
   font-size: 13px;
 }
@@ -467,10 +477,13 @@
   letter-spacing: 0;
 }
 
+// Una sola rejilla para todos los grupos: auto-fill (y no auto-fit) deja las
+// columnas en el mismo sitio aunque un grupo tenga dos teselas y otro cinco,
+// y una tesela suelta no se estira a lo ancho de la banda.
 .admin-inicio__teselas {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -481,47 +494,23 @@
   }
 }
 
-// El primer grupo es una banda que llena el ancho (auto-fit): con auto-fill a
-// 240 px, a 1280 y 1366 cabían tres y la cuarta de Operación quedaba huérfana
-// en una segunda fila. Por debajo de lo que piden cuatro, van de dos en dos y
-// la impar del final ocupa la fila (container query: el sidebar cambia el
-// ancho sin que cambie el viewport).
-.admin-inicio__grupo--principal {
-  container: principal / inline-size;
-}
-
-.admin-inicio__teselas--grandes {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  gap: 12px;
-}
-
-// Una sola no se estira a 1100 px de banda.
-.admin-inicio__teselas--grandes:has(> li:only-child) {
-  grid-template-columns: minmax(0, 360px);
-}
-
-@container principal (max-width: 860px) {
-  .admin-inicio__teselas--grandes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .admin-inicio__teselas--grandes > li:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-}
-
-// Tesela compacta: icono, título y la flecha que asoma al apuntar.
+// La tesela: icono arriba en relleno de tinta con el grupo a su lado, título
+// al pie y la flecha que asoma al apuntar. La tesela entera es el enlace.
 .admin-body .admin-modulo {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "icono grupo"
+    "titulo titulo";
+  column-gap: 12px;
+  row-gap: 20px;
   min-width: 0;
-  min-height: 72px;
-  padding: 12px 16px 12px 12px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-md);
+  min-height: 128px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
   background: var(--admin-surface);
   color: var(--admin-text);
   text-decoration: none;
@@ -541,32 +530,64 @@
 }
 
 .admin-modulo__icono {
+  grid-area: icono;
   display: grid;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   place-items: center;
-  border-radius: var(--admin-radius-sm);
-  background: var(--admin-surface-soft);
-  color: var(--admin-text);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-accent);
+  color: var(--admin-on-accent);
 
   svg {
     stroke-width: 1.75;
   }
 }
 
-.admin-modulo__titulo {
-  flex: 1;
+// El grupo, en mono tenue arriba a la derecha: dice de dónde es el módulo sin
+// competir con el título. Es lo que queda de las bandas por grupo.
+.admin-modulo__grupo {
+  grid-area: grupo;
+  justify-self: end;
+  align-self: start;
   min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.25;
+  overflow: hidden;
+  color: var(--admin-muted);
+  font-family: var(--admin-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-align: right;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+// Hasta 2 renglones: «Artículos y preparaciones» parte en dos sin empujar el
+// icono. El relleno derecho deja sitio a la flecha del hover.
+.admin-modulo__titulo {
+  grid-area: titulo;
+  align-self: end;
+  min-width: 0;
+  padding-right: 36px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 .admin-modulo__flecha {
-  display: flex;
-  flex: none;
-  color: var(--admin-muted);
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid var(--admin-border);
+  border-radius: 50%;
+  color: var(--admin-text);
   opacity: 0;
   translate: -4px 0;
   transition:
@@ -575,47 +596,6 @@
 
   svg {
     stroke-width: 2;
-  }
-}
-
-// Tesela grande: el icono arriba, en relleno de tinta; el título abajo, a 22.
-.admin-body .admin-modulo--grande {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  align-items: start;
-  gap: 28px;
-  min-height: 168px;
-  padding: 18px 20px 20px;
-  border-color: var(--admin-border);
-  border-radius: var(--admin-radius-lg);
-
-  .admin-modulo__icono {
-    width: 56px;
-    height: 56px;
-    border-radius: var(--admin-radius-md);
-    background: var(--admin-accent);
-    color: var(--admin-on-accent);
-  }
-
-  .admin-modulo__titulo {
-    align-self: end;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 1.15;
-  }
-
-  .admin-modulo__flecha {
-    position: absolute;
-    top: 18px;
-    right: 18px;
-    display: grid;
-    width: 32px;
-    height: 32px;
-    place-items: center;
-    border: 1px solid var(--admin-border);
-    border-radius: 50%;
-    color: var(--admin-text);
   }
 }
 
@@ -644,32 +624,45 @@
   font-size: 13px;
 }
 
+// En el teléfono, de dos en dos y más bajas: los cuatro módulos del piso caben
+// en la primera pantalla sin desplazar.
 @media (max-width: 576px) {
-  // En el teléfono las grandes van de dos en dos (respaldo de la container
-  // query) y bajan de alto: el primer grupo sigue mandando sin empujar el
-  // resto fuera de la pantalla.
-  .admin-inicio__teselas--grandes {
+  .admin-inicio__teselas {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
-  .admin-body .admin-modulo--grande {
-    gap: 18px;
-    min-height: 132px;
+  // A media pantalla el grupo no cabe junto al icono («CARTA Y ALMACÉN» se
+  // cortaba): baja bajo el título, como subtítulo.
+  .admin-body .admin-modulo {
+    grid-template-areas:
+      "icono icono"
+      "titulo titulo"
+      "grupo grupo";
+    grid-template-rows: auto 1fr auto;
+    row-gap: 6px;
+    min-height: 124px;
     padding: 14px;
+  }
 
-    .admin-modulo__icono {
-      width: 44px;
-      height: 44px;
-    }
+  .admin-modulo__icono {
+    width: 42px;
+    height: 42px;
+    margin-bottom: 10px;
+  }
 
-    .admin-modulo__titulo {
-      font-size: 17px;
-    }
+  .admin-modulo__grupo {
+    justify-self: start;
+    text-align: left;
+  }
 
-    .admin-modulo__flecha {
-      display: none;
-    }
+  .admin-modulo__titulo {
+    padding-right: 0;
+    font-size: 16px;
+  }
+
+  .admin-modulo__flecha {
+    display: none;
   }
 }
 

@@ -1,7 +1,8 @@
 <?php
 // M3 · Fase 2 (docs/arquitectura.md §16): faltante parcial, reparto, saldo total
 // insuficiente, producción previa, confirmación y rechazo de Global, replay,
-// cancelación, IDs ajenos, conflicto de versión, migración de negativos y costo congelado.
+// cancelación, IDs ajenos, conflicto de versión, política sin negativos y costo congelado.
+// El esquema vive sólo en ddl.sql: sin migraciones, una base con negativos se reinstala.
 // Base temporal propia: php scripts/tests/run-faltantes.php --host=... --base=... --entorno=development
 require __DIR__.'/soporte-m12.php';
 use Services\Inventory\AdministracionAlmacenes;
@@ -149,18 +150,14 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     // 9. Fuera de venta, la falta de saldo sigue rechazando y un conteo no es negativo.
     $no(fn()=>$motor->registrarMerma('restaurante',['clave'=>'m3f_merma_neg','referencia'=>'m3f_merma_neg','motivo'=>'caducidad','lineas'=>[['almacen_id'=>1006,'articulo_id'=>$fresa,'cantidad'=>'5']]]),'Una merma no deja saldo negativo','SALDO_INSUFICIENTE');
 
-    // 10. Migración de negativos (base existente): ajuste a 0 + faltante + CHECK.
-    $db->query('ALTER TABLE almacenes DROP CHECK chk_almacen_sin_negativos');
-    $db->query('UPDATE almacenes SET permitir_negativos=1 WHERE id=1006');
-    $db->execute_query('UPDATE almacen_articulos SET saldo=? WHERE almacen_id=1006 AND articulo_id=?',['-2.500',$fresa]);
-    Multinegocio\SqlArchivo::ejecutar($db,$root.'/database/actualizaciones/m4-faltantes.sql');
-    Multinegocio\SqlArchivo::ejecutar($db,$root.'/database/actualizaciones/m4-faltantes.sql');
-    $a($saldo(1006,$fresa)==='0.000'&&(int)$db->query('SELECT COUNT(*) FROM almacenes WHERE permitir_negativos<>0')->fetch_row()[0]===0,'Migración: saldo a 0 y ningún almacén con negativos');
-    $mig=$db->query("SELECT * FROM faltantes_inventario WHERE origen='migracion' AND almacen_id=1006")->fetch_all(MYSQLI_ASSOC);
-    $a(count($mig)===1&&$mig[0]['cantidad']==='2.500'&&$mig[0]['ticket_item_id']===null,'Migración repetida crea un solo faltante de origen migración');
-    $a($db->query("SELECT motivo FROM movimientos_inventario WHERE almacen_id=1006 AND articulo_id=$fresa AND tipo='ajuste' ORDER BY id DESC LIMIT 1")->fetch_row()[0]==='migracion_faltantes','El ajuste queda en el ledger con motivo migracion_faltantes');
-    $no(fn()=>$db->query('UPDATE almacenes SET permitir_negativos=1 WHERE id=1006'),'El CHECK vuelve a fijar la política');
+    // 10. Política sin negativos en una instalación nueva: ningún almacén los
+    // permite y el CHECK de ddl.sql impide volver a encenderla. La conversión de
+    // negativos de una base anterior (m4-faltantes.sql) quedó en el historial de
+    // git: esa base se reinstala.
+    $a(!is_dir($root.'/database/actualizaciones'),'M4 sin migración aparte: el esquema está en ddl.sql');
+    $a((int)$db->query('SELECT COUNT(*) FROM almacenes WHERE permitir_negativos<>0')->fetch_row()[0]===0&&(int)$db->query('SELECT COUNT(*) FROM almacen_articulos WHERE saldo<0')->fetch_row()[0]===0,'Ningún almacén permite negativos ni tiene saldo negativo');
+    $no(fn()=>$db->query('UPDATE almacenes SET permitir_negativos=1 WHERE id=1006'),'El CHECK fija la política');
     $ledger=$db->query('SELECT COUNT(*) FROM almacen_articulos aa WHERE aa.saldo<>(SELECT COALESCE(SUM(m.delta),0) FROM movimientos_inventario m WHERE m.almacen_id=aa.almacen_id AND m.articulo_id=aa.articulo_id) AND aa.almacen_id IN(1001,1005,1006) AND aa.articulo_id IN('.$fresa.','.$pay.')')->fetch_row()[0];
-    $a((int)$ledger===1,'Saldos cuadran con el ledger salvo el negativo forzado a mano en la prueba');
+    $a((int)$ledger===0,'Saldos cuadran con el ledger');
     $a((int)$db->query('SELECT COUNT(*) FROM productos WHERE id<1000')->fetch_row()[0]===112,'112 productos preservados');
 },'M3 faltantes',true);

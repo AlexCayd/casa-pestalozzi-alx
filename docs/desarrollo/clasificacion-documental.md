@@ -13,7 +13,7 @@ su existencia. README orienta y CLAUDE resume las reglas de trabajo.
 | [PRODUCT.md](../../PRODUCT.md) | Referencia técnica | Propósito, usuarios y principios de producto |
 | [README.md](../../README.md) | Vigente | Entrada al proyecto y rutas de lectura |
 | [classes/Impresion/README.md](../../classes/Impresion/README.md) | Referencia técnica | Módulo de impresión térmica ESC/POS |
-| [database/ANALITICAS.md](../../database/ANALITICAS.md) | Referencia técnica | Analíticas de Restaurante |
+| [docs/modulos/analiticas.md](../modulos/analiticas.md) | Referencia técnica | Analíticas de Restaurante |
 | [docs/arquitectura.md](../arquitectura.md) | Vigente, rector | Única fuente normativa de arquitectura y alcance |
 | [docs/arquitectura-informes-pdf.md](../arquitectura-informes-pdf.md) | Vigente, subordinado | Contrato de informes PDF de Restaurante, presentación ejecutiva y acceso desde el catálogo del Asistente IA |
 | [docs/auditoria-retiro-productos-casa.md](../auditoria-retiro-productos-casa.md) | Histórico requerido por prueba | Contexto de retirada A4, no procedimiento vigente |

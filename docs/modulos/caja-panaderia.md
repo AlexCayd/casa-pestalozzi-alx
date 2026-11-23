@@ -44,6 +44,16 @@ de caja» (+ `anular`).
   como todo almacén: §16), variantes de mostrador (concha con nata, brownie con nuez, media
   hogaza, cuernito con dos grupos, media docena de galletas), y las cuentas
   `cajera_panaderia` y `encargada_panaderia` sin NIP (se asigna en Usuarios).
+  La categoría «Cafetería» (IDs 1501–1599, marcador
+  `datos-cafeteria-panaderia-v1`) suma ocho bebidas con identidad propia de
+  Panadería, no las del Restaurante: espresso, americano, cappuccino, latte,
+  mocha, café de olla, chocolate caliente y té/infusión. No tienen pieza: la
+  venta consume su receta desde «Barra de café» (almacén propio con negativos,
+  apertura con bitácora), con origen explícito por artículo. Sus opciones
+  (leche entera, deslactosada, avena o almendra; tamaño; caliente o helado;
+  carga doble o shot extra; tipo de té) llevan icono y ajustes: las leches
+  sustituyen la base en proporción y tamaño o carga agregan insumo. Como todo
+  pan con opciones, se eligen en la hoja de opciones al tocar la tecla.
 
 ## Venta
 
@@ -79,19 +89,39 @@ sumar; el corte lista las anulaciones aparte.
 `operation.css`). Usa el shell y header de piso compartidos y el tema oscuro.
 
 - Vitrina: una tecla por pan con piezas restantes y un filete que se vacía
-  (ámbar con pocas, «Agotado» en cero, se vende igual). Un grupo de 2–4 opciones
-  parte la tecla en gajos; con más, la tecla crece ocupando su fila.
+  (con pocas, la cifra en una pastilla oscura con número ámbar; «Agotado» en
+  cero y la tecla en gris, se vende igual; si sus opciones descuentan piezas
+  distintas, la tecla suma esas piezas y sólo se agota cuando se acaban
+  todas). Un pan con opciones —sean uno o varios grupos— lleva un chevrón,
+  dice su precio más barato (con «desde» sólo si las opciones lo cambian) y
+  abre la hoja de opciones
+  por pasos del POS de Restaurante (pedido del usuario, nov 2026; la tecla
+  partida en gajos se retiró): un paso por grupo, avance solo al tocar,
+  Atrás / Siguiente / Agregar, cada opción con su icono `op-*` y, si cambia
+  la pieza, lo que queda en vitrina; el multiplicador tecleado llega como
+  cantidad («Agregar 3 × $42»). Cada familia (categoría) tiene un color, con
+  texto blanco: el que se le elija en su formulario del Menú de Panadería
+  («Color en la caja»: rojo, azul, amarillo o verde, `categorias.color`) o, en
+  automático, el que le toca por su orden en la carta, repartiendo esos
+  cuatro en orden (`CajaMostrador::colorearFamilias`). Chip, teclas y el
+  punto de sus líneas del ticket lo comparten. Los chips de familia nunca se
+  recortan: si no caben en un renglón, bajan al siguiente.
 - Cada toque suma una pieza; mantener presionado ofrece 2 · 3 · 6 · 12. En el
   ticket, −/+ y deslizar para quitar, con «Deshacer». Una recarga conserva la
   venta sin cobrar (`sessionStorage` por usuario).
-- Cobro: Efectivo (billetes sugeridos, «Otro monto», cambio) y Tarjeta.
+- Cobro: Efectivo en ámbar (billetes sugeridos, «Otro monto», cambio) y
+  Tarjeta en azul, los colores del corte, con texto blanco; se encienden con
+  la primera pieza.
   Después, «Cobrado» con el cambio y «Imprimir ticket» si hay estación.
 - Teléfono y tableta vertical (<960 px): el ticket es una hoja inferior abierta
   desde la barra «n piezas · total · Cobrar».
 - Teclado: `/` o escribir busca; flechas entre teclas; Enter agrega; dígitos y
-  Enter agregan varias; Alt+1…4 elige gajo; +/− y Supr sobre la última línea;
-  F2/F3 cobran; Esc cierra.
-- Hojas: Horneada, Tickets de hoy (reimprimir/anular), Corte y Atajos.
+  Enter agregan varias; +/− y Supr sobre la última línea;
+  F2/F3 cobran; Esc cierra. En la hoja de opciones: 1–9 elige y avanza,
+  flechas eligen, Enter avanza o agrega, Retroceso vuelve un paso.
+- Hojas: Horneada, Tickets de hoy (reimprimir/anular), Corte y Atajos. En el
+  encabezado, Horneada (verde), Tickets (azul) y Corte (rojo) van en relleno
+  sólido con texto blanco; bajo 960 px quedan en icono.
 
 «Vitrina de la caja» (`views/admin/vitrina/`, `src/js/admin/vitrina/`,
 `vitrina.scss`) edita en la fila de cada pan su pieza y sus opciones; guarda

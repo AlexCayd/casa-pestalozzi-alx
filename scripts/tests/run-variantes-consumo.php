@@ -54,10 +54,9 @@ try {
     $db = new mysqli($_ENV['DB_HOST'], $_ENV['DB_USER'], $_ENV['DB_PASS'], '', (int) ($_ENV['DB_PORT'] ?? 3306));
     $db->set_charset('utf8mb4');
     restaurante3dCrearBase($db, $root, $bases);
-    // Los flujos de recetas consultan la proyección A3 vigente. Esta fixture
-    // parte vacía y ejecuta sus guardias de migración sin habilitar preservación.
-    Multinegocio\SqlArchivo::ejecutar($db, $root . '/database/actualizaciones/a1-datos-comerciales-oferta.sql');
-    Multinegocio\SqlArchivo::ejecutar($db, $root . '/database/actualizaciones/a3-datos-comerciales-local.sql');
+    // Los flujos de recetas consultan la proyección A3 vigente, que ya trae
+    // ddl.sql (A1/A3 sin migración aparte): la oferta de la fixture crea su
+    // fila comercial al darse de alta.
     ActiveRecord::setDB($db);
 
     $fase = 'fixture de oferta, artículos y almacenes';

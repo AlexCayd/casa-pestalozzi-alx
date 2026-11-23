@@ -713,6 +713,43 @@
 .admin-menu__visible {
   align-self: end;
 }
+.admin-menu__muestra {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 6px;
+  background: var(--admin-gris-5);
+}
+.admin-menu__muestra[data-color=rojo] {
+  background: var(--admin-c-rojo);
+}
+.admin-menu__muestra[data-color=azul] {
+  background: color-mix(in srgb, var(--admin-c-azul) 78%, var(--admin-ink));
+}
+.admin-menu__muestra[data-color=ambar] {
+  background: var(--admin-c-ambar);
+}
+.admin-menu__muestra[data-color=verde] {
+  background: color-mix(in srgb, var(--admin-c-verde) 75%, var(--admin-ink));
+}
+.admin-menu__muestra--auto {
+  background: conic-gradient(var(--admin-c-rojo) 0 25%, color-mix(in srgb, var(--admin-c-azul) 78%, var(--admin-ink)) 0 50%, var(--admin-c-ambar) 0 75%, color-mix(in srgb, var(--admin-c-verde) 75%, var(--admin-ink)) 0);
+}
+.admin-menu__colores .admin-pills__group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.admin-menu__colores .admin-pill {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .admin-menu__colores .admin-pills__group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-menu__colores .admin-pill:first-child {
+    grid-column: 1/-1;
+  }
+}
 .admin-menu__panel-head {
   display: flex;
   align-items: flex-start;

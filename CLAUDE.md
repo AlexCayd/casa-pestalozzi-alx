@@ -23,7 +23,7 @@ vigentes están en la [clasificación documental](docs/desarrollo/clasificacion-
   ([finanzas](docs/modulos/finanzas.md)).
 - **Análisis de datos**: Restaurante, Panadería (métricas de caja, mapa de calor de
   venta) y comparativos de menús locales en Global
-  ([analíticas](database/ANALITICAS.md)).
+  ([analíticas](docs/modulos/analiticas.md)).
 - **Landing de la Panadería** (`/panaderia`): pública, con su vitrina leída del
   menú de la Panadería y encargos por WhatsApp; comparte con la portada la capa
   de **marca** y ninguna lee la configuración de la otra
@@ -95,10 +95,12 @@ usuario y lista permitida para identificadores SQL dinámicos.
 - Las ventas guardan oferta y snapshots; consumo y compensación van en la misma
   transacción ([motor de Almacenes](docs/arquitectura.md#5-almacenes-e-inventario)).
 - **Instalación**: sólo `php scripts/desarrollo/instalar.php` sobre una base **nueva**
-  (rechaza una existente). Carga `ddl.sql` → `deploy.sql` → `menu-restaurante.sql`
-  (112 productos originales, intocables) → `development.sql` (si se incluyen
-  simulados) → migraciones A1 y A3 → bootstrap de `admin_demo`. El instalador
-  rechaza bases existentes; ver [instalación](docs/desarrollo/instalacion.md).
+  (rechaza una existente). Carga `ddl.sql` → `deploy.sql` → `development.sql` y hace
+  el bootstrap de `admin_demo`. `database/` lleva sólo esos tres archivos, sin
+  migraciones aparte: esquema (con A1/A3 y M2–M5) en `ddl.sql`, datos estructurales
+  en `deploy.sql` —que termina con el menú original entre las marcas
+  `menu-restaurante:inicio`/`fin` (112 productos, intocables)— y fixtures en
+  `development.sql`; una base anterior se reinstala. Ver [instalación](docs/desarrollo/instalacion.md).
 - Nunca versionar `.env`, secretos en claro, dumps, sesiones ni resultados de pruebas.
 
 ## Build y pruebas

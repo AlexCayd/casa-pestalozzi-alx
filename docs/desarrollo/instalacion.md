@@ -3,21 +3,28 @@
 ## Requisito A3 para el runtime A4
 
 El menú A4 requiere el marcador `a3-datos-comerciales-local-v1`; sin él, las
-operaciones comerciales fallan de forma cerrada. Las instalaciones nuevas de
-desarrollo/QA aplican A1 y A3 después de cargar su semilla versionada, preservando
-explícitamente los valores locales del fixture. Para una instalación existente,
-seguir el preflight y las migraciones A1/A3 aprobadas antes de desplegar este
-código. A4 no altera esas migraciones ni aplica cambios a una base operativa.
+operaciones comerciales fallan de forma cerrada («Aplica la migración A3 antes de
+operar el menú multinegocio»). `ddl.sql` lo inserta junto con la tabla
+`oferta_datos_comerciales` y la vista `productos_oferta` que lee de ella, así
+que toda instalación nueva ya lo trae. Si aparece ese error, la base no salió
+del instalador (por ejemplo, se importaron los `.sql` a mano sobre una base
+existente): respaldarla y reinstalarla con el procedimiento de abajo.
 
-## Actualización M1.2
+## Archivos de `database/`
 
-`database/` lleva el esquema (`ddl.sql`), los datos estructurales
-(`deploy.sql`), los fixtures de desarrollo (`development.sql`) y el menú
-preservado (`menu-restaurante.sql`) que carga el instalador. Desde A4 lleva
-además `actualizaciones/` con A1 y A3, que el instalador aplica después de los
-fixtures (`Services\Development\Instalacion`). Un cambio de esquema se escribe en
-`ddl.sql` y una base instalada antes se reinstala con el procedimiento de abajo
-sobre una base nueva.
+`database/` lleva sólo tres archivos, y el instalador
+(`Services\Development\Instalacion`) los carga en este orden:
+
+- `ddl.sql`: el esquema completo, incluidos M1.2, M2, A1/A3 y M3–M5 (tipo de
+  venta, faltantes y proveedores).
+- `deploy.sql`: datos estructurales, el mapa de mesas y, al final, el menú
+  preservado de Restaurante entre las marcas `menu-restaurante:inicio` y
+  `menu-restaurante:fin`, seguido de los datos comerciales de esas ofertas.
+- `development.sql`: fixtures sintéticos; su último bloque crea los datos
+  comerciales de las ofertas de prueba.
+
+No hay migraciones aparte. Un cambio de esquema se escribe en `ddl.sql` y una
+base instalada antes se reinstala sobre una base nueva.
 
 ## M1.2
 
@@ -119,20 +126,16 @@ Los tres argumentos deben coincidir exactamente con la configuración local.
 El comando CLI rechaza entornos diferentes de `development` y `test`, consulta
 si el destino existe y crea únicamente una base nueva. Ejecuta en este orden:
 
-1. `database/ddl.sql`: estructura definitiva.
-2. `database/deploy.sql`: unidades, facultades y estructura mínima.
-3. `database/menu-restaurante.sql`: menú preservado de Restaurante.
-4. `database/development.sql`: fixtures sintéticos y, solo cuando el instalador
+1. `database/ddl.sql`: estructura definitiva, con el marcador A3.
+2. `database/deploy.sql`: unidades, facultades, estructura mínima, mapa de mesas
+   y el menú preservado de Restaurante con sus datos comerciales por oferta.
+3. `database/development.sql`: fixtures sintéticos y, solo cuando el instalador
    CLI activa el guard `@cp_dev_admin_demo_seed` en `development`/`test`, la
    cuenta `admin_demo` mediante hash y sus tres membresías.
-5. `database/actualizaciones/a1-datos-comerciales-oferta.sql`: materializa los
-   valores comerciales locales de cada oferta.
-6. `database/actualizaciones/a3-datos-comerciales-local.sql`: valida esos valores
-   y activa la vista comercial local sin sustituir ediciones existentes.
-7. Bootstrap `Services\Development\BootstrapDesarrollo`: valida el hash frente
+4. Bootstrap `Services\Development\BootstrapDesarrollo`: valida el hash frente
    al secreto local y marca la identidad como propiedad de esta instalación.
 
-`--sin-simulados` omite solo el cuarto archivo; conserva estructura, menú y
+`--sin-simulados` omite solo el tercer archivo; conserva estructura, menú y
 bootstrap. No ejecutar manualmente bloques sueltos como un segundo procedimiento.
 Los DML de fixtures están diseñados para instalación nueva, no para reaplicarse
 sobre una base activa. Una segunda instalación usa otro nombre de base y su
@@ -238,43 +241,25 @@ No copiar INSERTs de revisiones anteriores.
 Los resultados y conteos de una ejecución se registran fuera de la documentación
 operativa; verificar el DML de la revisión elegida con run-instalacion-3e.php.
 
-## Actualización aditiva M2
+## Bases anteriores a M2, A1/A3 o M3–M5
 
-Para una instalación existente en M1.2, aplicar
-`database/actualizaciones/m2-articulos.sql` antes de desplegar los consumidores M2.
-El bloque equivalente forma parte de `database/ddl.sql` para instalaciones nuevas.
-No ejecutar el instalador de desarrollo sobre la base operativa. El SQL es
-repetible, añade tablas/triggers/columnas con guardas y no pobla recetas, capacidades,
-productos ni saldos. No concede permisos ni deduce asociaciones por nombre.
+M2, A1/A3 y M3–M5 no tienen migración aparte: su esquema está en `ddl.sql` y los
+datos comerciales por oferta se crean al final de `deploy.sql` y
+`development.sql`. Una base de desarrollo anterior se respalda y se reinstala
+sobre una base nueva; no se le aplican bloques sueltos de `ddl.sql`.
 
-Antes del despliegue operativo, obtener respaldo consistente y comprobar su
-restauración en otro destino. Ensayar allí la actualización, conteos/hashes de
-productos, ofertas, publicaciones y tickets, igualdad de saldo/ledger e imágenes.
-MySQL confirma DDL fuera de una transacción: ante fallo no usar un down que borre
-versiones; recuperar desde el respaldo en destino verificado y revisar el punto
-de corte. Esta entrega ensayó instalación nueva y actualización repetida solo en
-bases aleatorias propias. No aplicó SQL ni certificó restauración de la base activa.
+Para una base operativa anterior, las migraciones retiradas
+(`m2-articulos.sql`, `a1-datos-comerciales-oferta.sql`,
+`a3-datos-comerciales-local.sql`, `scripts/menu/a3-preflight.php`,
+`m3-tipo-venta.sql`, `m4-faltantes.sql` y `m5-proveedores.sql`) siguen en el
+historial de git; M4 es la que convierte los saldos negativos en faltantes. Antes de aplicarlas, obtener un respaldo consistente,
+comprobar su restauración en otro destino y ensayar allí la actualización con
+conteos y hashes de productos, ofertas, tickets, saldos e imágenes. MySQL
+confirma el DDL fuera de una transacción: ante un fallo, recuperar desde el
+respaldo verificado. No ejecutar el instalador de desarrollo sobre la base
+operativa.
 
 Ejecutar `composer dump-autoload` y `npm run build` en el checkout de despliegue.
-No hay nuevas dependencias. Asociar las preparaciones antiguas manualmente desde
-Artículos antes de retirar sus adaptadores; mantener sus referencias históricas.
 Las capacidades de producción previa requieren existencias registradas por un
 proceso físico autorizado: publicar recetas no las genera. Ver
 [Arquitectura](../arquitectura.md).
-
-## Actualización comercial A1/A3
-
-En una instalación existente, no desplegar los nuevos consumidores antes de
-completar este corte. Con respaldo verificado, aplicar en este orden las
-migraciones versionadas que falten: `m2-articulos.sql` si aún no tiene M2,
-`a1-datos-comerciales-oferta.sql` y por último `a3-datos-comerciales-local.sql`.
-Ejecutar A3 como archivo completo en una sola sesión SQL; sus sentencias no
-requieren la directiva de cliente `DELIMITER`.
-El archivo separado `m12-estandares.sql` ya no está versionado; una instalación
-que no tenga M1.2 requiere evaluar su ruta de actualización antes de continuar. A1 crea y llena los datos por oferta;
-A3 comprueba la integridad y discrepancias antes de activar la vista. Si A3
-detecta divergencias, detener el despliegue y reconciliar con el preflight, sin
-sobrescribir valores locales válidos. Verificar los marcadores A1/A3 y ejecutar
-los runners de actualización sobre una base temporal antes de desplegar código.
-La instalación nueva automatiza este orden después de cargar su semilla; no
-reaplicar DML de desarrollo a una instalación existente.

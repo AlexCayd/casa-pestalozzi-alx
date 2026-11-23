@@ -5,9 +5,12 @@
  * a la derecha el ticket. Levantar una venta es tocar panes y cobrar:
  *
  *  · Cada toque suma una pieza. Mantener presionado ofrece 2 · 3 · 6 · 12.
- *  · Un pan con un solo grupo de 2 a 4 opciones parte su tecla en gajos: el
- *    gajo ES la opción, sin abrir nada. Con más grupos u opciones, la tecla
- *    crece en su sitio y las vecinas se apartan.
+ *  · Un pan con opciones, sean las que sean, abre la hoja de opciones por
+ *    pasos del POS de Restaurante: un grupo por paso y «Agregar» a un toque
+ *    si lo predeterminado basta. La tecla no se parte (nov 2026: el usuario
+ *    retiró los gajos; las variantes se eligen siempre en la hoja).
+ *  · Cada familia lleva el color que le eligieron en el Menú o el que le toca
+ *    por su orden: lo resuelve el servidor (CajaMostrador::colorearFamilias).
  *  · Cada tecla dice cuántas piezas quedan en la vitrina y lo dibuja con un
  *    filete que se vacía. En cero se ve agotada pero se puede vender: el pan
  *    está en la mano del cliente; la venta avisa y Almacenes lo marca.
@@ -36,6 +39,7 @@
     productos: [],
     porId: {},
     categorias: [],
+    familiaDe: {},      // categoría → color de familia (data-fam)
     vitrina: {},
     impresora: !!datos.impresora,
     motivos: datos.motivos || {},
@@ -43,8 +47,7 @@
     busqueda: '',
     lineas: [],
     multiplicador: '',
-    abierta: null,      // oferta con la tecla extendida
-    pago: null,         // {metodo, recibido, clave, enviando, error}
+    pago: null,        // {metodo, recibido, clave, enviando, error}
     vendido: null,      // última venta confirmada, mientras se muestra
     deshacer: null      // {lineas, texto, timer}
   };
@@ -93,6 +96,11 @@
     estado.categorias = (catalogo && catalogo.categorias) || [];
     estado.productos = (catalogo && catalogo.productos) || [];
     estado.porId = {};
+    // El color de cada familia lo resuelve el servidor: el elegido en el Menú
+    // o, en automático, el que le toca por su orden en la carta. Es el nombre
+    // de un color de $familias (caja.css); sin él la familia queda en neutro.
+    estado.familiaDe = {};
+    estado.categorias.forEach(function (c) { if (c.color) estado.familiaDe[String(c.id)] = c.color; });
     estado.productos.forEach(function (p) {
       p.precio = U.centavos(p.p);
       (p.g || []).forEach(function (g) {
@@ -107,13 +115,6 @@
     (lista || []).forEach(function (v) {
       estado.vitrina[v.clave] = { saldo: U.piezas(v.saldo), minimo: U.piezas(v.minimo), nombre: v.nombre, almacen: v.almacen_id, articulo: v.articulo_id };
     });
-  }
-
-  /** Grupo que se ofrece partido en gajos, o null si la tecla debe crecer. */
-  function grupoGajos(p) {
-    if (!p.g || p.g.length !== 1) return null;
-    var g = p.g[0];
-    return g.o.length >= 2 && g.o.length <= 4 ? g : null;
   }
 
   function predeterminada(g) {
@@ -160,12 +161,18 @@
 
   // ── Vitrina: familias y teclas ────────────────────────────────
 
+  /** ` data-fam="color"` de la categoría de un pan, o '' si no tiene (queda en neutro). */
+  function attrFamilia(categoria) {
+    var color = estado.familiaDe[String(categoria)];
+    return color ? ' data-fam="' + U.esc(color) + '"' : '';
+  }
+
   function pintarFamilias() {
     if (!el.familias) return;
     var familias = [{ id: 'todo', nombre: 'Todo' }].concat(estado.categorias.map(function (c) { return { id: String(c.id), nombre: c.nombre }; }));
     el.familias.innerHTML = familias.map(function (f) {
       var activa = f.id === estado.familia;
-      return '<button type="button" role="tab" class="caja-familia' + (activa ? ' is-activa' : '') + '" data-familia="' + U.esc(f.id) + '" aria-selected="' + activa + '" aria-controls="caja-teclas" tabindex="' + (activa ? '0' : '-1') + '">' + U.esc(f.nombre) + '</button>';
+      return '<button type="button" role="tab" class="caja-familia' + (activa ? ' is-activa' : '') + '" data-familia="' + U.esc(f.id) + '"' + (f.id === 'todo' ? '' : attrFamilia(f.id)) + ' aria-selected="' + activa + '" aria-controls="caja-teclas" tabindex="' + (activa ? '0' : '-1') + '">' + U.esc(f.nombre) + '</button>';
     }).join('');
   }
 
@@ -186,127 +193,92 @@
     return '<span class="caja-piezas' + (n <= 0 ? ' is-agotada' : '') + '"><span class="caja-piezas__n">' + U.textoPiezas(n) + '</span><span class="operational-visually-hidden"> en vitrina</span></span>';
   }
 
+  /*
+   * El precio que enseña la tecla: el más barato posible (en cada grupo, su
+   * opción más barata, porque siempre se elige una) y si de verdad varía.
+   * p.precio a secas mentía en los dos sentidos: el cuernito (sólo rellenos
+   * de +$14 y +$22) decía «desde» $14 menos de lo que cuesta, y la hogaza con
+   * «Media −$40», $40 más. Y una concha de sabores al mismo precio no es
+   * «desde»: es su precio.
+   */
+  function precioTecla(p) {
+    var min = p.precio, max = p.precio;
+    (p.g || []).forEach(function (g) {
+      if (!g.o.length) return;
+      var deltas = g.o.map(function (o) { return o.delta; });
+      min += Math.min.apply(null, deltas);
+      max += Math.max.apply(null, deltas);
+    });
+    return { precio: min, varia: min !== max };
+  }
+
+  /*
+   * Lo que la tecla dice de la vitrina: {n, nv} para cifraPiezas y nivel.
+   * Lo normal es la venta predeterminada. Pero si sus opciones descuentan
+   * piezas DISTINTAS (brownie sin nuez / con nuez, cuernito de jamón / de
+   * avellana), la tecla habla por todas: suma sus piezas y sólo se agota si
+   * se acabaron todas. Con la predeterminada sola, al acabarse los brownies
+   * sin nuez la tecla salía gris y «Agotado» con seis con nuez en la vitrina
+   * (los gajos lo evitaban: cada uno decía lo suyo; ahora lo dice la hoja).
+   */
+  function vitrinaTecla(p) {
+    var base = piezaDe(p, resolver(p, []) || []);
+    var claves = {};
+    (p.g || []).forEach(function (g) {
+      g.o.forEach(function (o) {
+        var pz = piezaDe(p, [o]);
+        if (pz && estado.vitrina[pz.clave]) claves[pz.clave] = true;
+      });
+    });
+    var lista = Object.keys(claves);
+    if (lista.length < 2) return { n: disponibles(base), nv: nivel(base) };
+    var saldo = 0, minimo = 0;
+    lista.forEach(function (c) { saldo += Math.max(0, estado.vitrina[c].saldo); minimo += estado.vitrina[c].minimo; });
+    var tope = Math.max(minimo * 3, 1);
+    return {
+      n: Math.floor(saldo + 1e-9),
+      nv: { valor: Math.max(0, Math.min(1, saldo / tope)), pocas: saldo > 0 && saldo <= minimo, agotada: saldo <= 0 }
+    };
+  }
+
   function teclaHtml(p) {
-    var g = grupoGajos(p);
-    var compleja = !g && p.g && p.g.length > 0;
-    var def = g ? predeterminada(g) : null;
-    var opsBase = resolver(p, []) || [];
-    var piezaBase = piezaDe(p, opsBase.length ? opsBase : []);
-    var nv = nivel(piezaBase);
+    // Con opciones, la tecla abre la hoja por pasos (data-opciones) y lleva
+    // el chevrón; sin ellas, cada toque suma una pieza.
+    var conOpciones = !!(p.g && p.g.length);
+    var vt = vitrinaTecla(p);
+    var nv = vt.nv;
+    var pt = precioTecla(p);
+    var desde = pt.varia ? 'desde ' : '';
     var cuenta = enTicket(p.id);
     var clases = ['caja-tecla'];
-    if (g) clases.push('is-gajos');
-    if (compleja) clases.push('is-compleja');
+    if (conOpciones) clases.push('is-compleja');
     if (nv && nv.pocas) clases.push('is-pocas');
-    if (nv && nv.agotada && !g) clases.push('is-agotada');
+    if (nv && nv.agotada) clases.push('is-agotada');
     if (cuenta) clases.push('is-en-ticket');
-    if (estado.abierta === p.id) clases.push('is-abierta');
 
-    var precio = p.precio + (def ? def.delta : 0);
-    var nBase = g ? null : disponibles(piezaBase);
+    var nBase = vt.n;
     // El disco «×2» de la esquina es aria-hidden: lo que lleva la venta se
     // dice aquí, para que el lector no pierda lo que la vista sí muestra.
-    var principalEtiqueta = p.n + (def ? ', ' + def.n : '') + ', ' + U.dinero(precio) +
-      (nBase === null ? '' : nBase > 0 ? ', ' + U.textoPiezas(nBase) + ' en vitrina' : ', agotado en vitrina') +
+    var datosEtiqueta = (nBase === null ? '' : nBase > 0 ? ', ' + U.textoPiezas(nBase) + ' en vitrina' : ', agotado en vitrina') +
       (cuenta ? ', ' + cuenta + ' en la venta' : '');
-    var html = '<div class="' + clases.join(' ') + '" role="listitem" data-tecla="' + p.id + '" style="--nivel:' + (nv ? nv.valor.toFixed(3) : 0) + '">';
-    html += '<button type="button" class="caja-tecla__principal" data-agregar="' + p.id + '"' + (def ? ' data-opcion="' + def.id + '"' : '') +
-      (compleja ? ' data-crecer aria-expanded="' + (estado.abierta === p.id) + '"' + (estado.abierta === p.id ? ' aria-controls="caja-ficha-' + p.id + '"' : '') : '') +
-      (g && !def ? ' data-elegir' : '') +
-      ' aria-label="' + U.esc(compleja ? p.n + ', elegir opciones' : (g && !def ? p.n + ', elige ' + g.n.toLowerCase() : 'Agregar ' + principalEtiqueta)) + '">';
+    var html = '<div class="' + clases.join(' ') + '" role="listitem" data-tecla="' + p.id + '"' + attrFamilia(p.c) + ' style="--nivel:' + (nv ? nv.valor.toFixed(3) : 0) + '">';
+    html += '<button type="button" class="caja-tecla__principal" data-agregar="' + p.id + '"' +
+      (conOpciones ? ' data-opciones aria-haspopup="dialog"' : '') +
+      // Con opciones también dice precio, vitrina y venta: es lo que la vista
+      // enseña en la tecla, y sólo con «elegir opciones» el lector lo perdía.
+      ' aria-label="' + U.esc(conOpciones ? p.n + ', ' + desde + U.dinero(pt.precio) + datosEtiqueta + ', elegir opciones' : 'Agregar ' + p.n + ', ' + U.dinero(p.precio) + datosEtiqueta) + '">';
     html += '<span class="caja-tecla__nombre">' + U.esc(p.n) + '</span>';
-    html += '<span class="caja-tecla__linea"><span class="caja-tecla__precio">' + (compleja ? 'desde ' : '') + U.dinero(p.precio, true) + '</span>' + (g ? '' : cifraPiezas(disponibles(piezaBase))) + '</span>';
+    html += '<span class="caja-tecla__linea"><span class="caja-tecla__precio">' + desde + U.dinero(pt.precio, true) + '</span>' + cifraPiezas(nBase) + '</span>';
     if (nv) html += '<span class="caja-tecla__medidor" aria-hidden="true"></span>';
     html += '</button>';
     html += '<span class="caja-tecla__cuenta" aria-hidden="true">' + (cuenta ? '×' + cuenta : '') + '</span>';
-    if (g) {
-      html += '<div class="caja-gajos" role="group" aria-label="' + U.esc(g.n) + ' de ' + U.esc(p.n) + '" style="--gajos:' + g.o.length + '">';
-      g.o.forEach(function (o) {
-        var pz = piezaDe(p, [o]);
-        var n = disponibles(pz);
-        var nvo = nivel(pz);
-        html += '<button type="button" class="caja-gajo' + (o.def ? ' is-def' : '') + (nvo && nvo.agotada ? ' is-agotada' : '') + (nvo && nvo.pocas ? ' is-pocas' : '') + '" data-agregar="' + p.id + '" data-opcion="' + o.id + '"' +
-          ' aria-label="Agregar ' + U.esc(p.n + ', ' + o.n + ', ' + U.dinero(p.precio + o.delta) + (n !== null ? ', ' + U.textoPiezas(n) + ' en vitrina' : '')) + '">' +
-          '<span class="caja-gajo__nombre">' + U.esc(o.n) + '</span>' +
-          '<span class="caja-gajo__dato">' + (o.delta ? '<span class="caja-gajo__delta">' + (o.delta > 0 ? '+' : '−') + U.dinero(Math.abs(o.delta), true) + '</span>' : '') + cifraPiezas(n) + '</span>' +
-          '</button>';
-      });
-      html += '</div>';
-    }
-    if (compleja && estado.abierta === p.id) html += fichaHtml(p);
     html += '</div>';
     return html;
   }
 
-  // La ficha de una tecla extendida: grupos como muestras, cantidad y agregar.
-  var ficha = { oferta: null, elegidas: [], cantidad: 1 };
-
-  function fichaHtml(p) {
-    var ops = resolver(p, ficha.elegidas);
-    var precio = ops ? ops.reduce(function (s, o) { return s + o.delta; }, p.precio) : null;
-    var pz = ops ? piezaDe(p, ops) : null;
-    var n = disponibles(pz);
-    var html = '<div class="caja-ficha" id="caja-ficha-' + p.id + '" data-ficha="' + p.id + '">';
-    if (p.img) html += '<img class="caja-ficha__foto" src="' + U.esc(p.img) + '" alt="" loading="lazy" decoding="async">';
-    html += '<div class="caja-ficha__cuerpo">';
-    p.g.forEach(function (g, gi) {
-      // Grupo por grupo, no con `ops`: si a OTRO grupo le falta elegir, ops es
-      // null y aquí se perdía la marca de la predeterminada de éste.
-      var sel = null;
-      g.o.forEach(function (o) { if (ficha.elegidas.indexOf(o.id) !== -1) sel = o; });
-      sel = sel || predeterminada(g);
-      html += '<div class="caja-ficha__grupo" role="radiogroup" aria-label="' + U.esc(g.n) + '"><span class="caja-ficha__rotulo">' + U.esc(g.n) + (!predeterminada(g) ? ' · elige una' : '') + '</span><div class="caja-ficha__opciones">';
-      g.o.forEach(function (o, oi) {
-        var on = !!sel && sel.id === o.id;
-        // Tabulación itinerante: sin nada marcado, la primera recibe el Tab;
-        // con todas en -1 el grupo «elige una» era inalcanzable con teclado.
-        var enTab = on || (!sel && oi === 0);
-        var npz = o.pz ? disponibles(piezaDe(p, [o])) : null;
-        html += '<button type="button" role="radio" class="caja-muestra' + (on ? ' is-on' : '') + '" aria-checked="' + on + '" tabindex="' + (enTab ? '0' : '-1') + '" data-muestra="' + o.id + '" data-grupo="' + gi + '">' +
-          '<span class="caja-muestra__nombre">' + U.esc(o.n) + '</span>' +
-          (o.delta ? '<span class="caja-muestra__delta">' + (o.delta > 0 ? '+' : '−') + U.dinero(Math.abs(o.delta), true) + '</span>' : '') +
-          (npz !== null ? cifraPiezas(npz) : '') + '</button>';
-      });
-      html += '</div></div>';
-    });
-    html += '<div class="caja-ficha__acciones">' +
-      '<div class="caja-paso" role="group" aria-label="Cantidad">' +
-      '<button type="button" class="caja-paso__btn" data-ficha-cantidad="-1" aria-label="Una menos"' + (ficha.cantidad <= 1 ? ' disabled' : '') + '>' + U.icono('menos') + '</button>' +
-      '<span class="caja-paso__n">' + ficha.cantidad + '</span>' +
-      '<button type="button" class="caja-paso__btn" data-ficha-cantidad="1" aria-label="Una más">' + U.icono('mas') + '</button></div>' +
-      '<button type="button" class="caja-ficha__agregar" data-ficha-agregar' + (ops ? '' : ' disabled') + '>' +
-      (ops ? 'Agregar · ' + U.dinero(precio * ficha.cantidad) : 'Elige las opciones') + '</button>' +
-      '<button type="button" class="caja-ficha__cerrar" data-ficha-cerrar aria-label="Cerrar opciones de ' + U.esc(p.n) + '">' + U.icono('cerrar') + '</button>' +
-      '</div>';
-    if (n !== null) html += '<p class="caja-ficha__vitrina">' + (n > 0 ? U.textoPiezas(n) + ' en vitrina con esta opción' : 'Agotado en vitrina: se puede vender igual y quedará el aviso') + '</p>';
-    html += '</div></div>';
-    return html;
-  }
-
-  function columnas() {
-    return getComputedStyle(el.teclas).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
-  }
-
-  var columnasPintadas = 0;
-
   function pintarTeclas() {
     if (!el.teclas) return;
     var lista = visibles();
-    columnasPintadas = columnas();
-    // La tecla abierta ocupa una fila entera. Si es la primera de su fila,
-    // crece ahí mismo y sus compañeras bajan. Si no, se coloca al final de
-    // su fila: las de su izquierda y derecha cierran el hueco y todo lo de
-    // abajo baja en línea recta. Así el orden del DOM (Tab, lectores,
-    // flechas) es el orden que se ve; con `grid-auto-flow: dense` una vecina
-    // subía al hueco y quedaba antes en pantalla que después en el teclado.
-    if (estado.abierta !== null) {
-      var i = -1;
-      for (var k = 0; k < lista.length; k++) if (lista[k].id === estado.abierta) { i = k; break; }
-      if (i > 0 && i % columnasPintadas !== 0) {
-        var fin = Math.min(lista.length - 1, i - (i % columnasPintadas) + columnasPintadas - 1);
-        if (fin > i) lista.splice(fin, 0, lista.splice(i, 1)[0]);
-      }
-    }
     el.teclas.innerHTML = lista.map(teclaHtml).join('');
     if (el.sinResultados) el.sinResultados.hidden = lista.length > 0;
   }
@@ -316,12 +288,11 @@
     if (!el.teclas) return;
     var activo = document.activeElement;
     var tecla = activo && el.teclas.contains(activo) ? activo.closest('[data-tecla]') : null;
-    var sel = tecla ? selectorDe(activo) : null;
     var id = tecla ? tecla.getAttribute('data-tecla') : null;
     pintarTeclas();
     if (!id) return;
     var nueva = el.teclas.querySelector('[data-tecla="' + id + '"]');
-    var f = nueva && (nueva.querySelector(sel) || nueva.querySelector('.caja-tecla__principal'));
+    var f = nueva && nueva.querySelector('.caja-tecla__principal');
     if (f) f.focus({ preventScroll: true });
   }
 
@@ -330,25 +301,18 @@
     var actual = el.teclas && el.teclas.querySelector('[data-tecla="' + id + '"]');
     var p = estado.porId[id];
     if (!actual || !p) return;
-    var foco = document.activeElement && actual.contains(document.activeElement) ? selectorDe(document.activeElement) : null;
+    var foco = document.activeElement && actual.contains(document.activeElement);
     var tmp = document.createElement('div');
     tmp.innerHTML = teclaHtml(p);
     var nueva = tmp.firstChild;
     actual.replaceWith(nueva);
-    if (foco) { var f = nueva.querySelector(foco); if (f) f.focus({ preventScroll: true }); }
+    if (foco) { var f = nueva.querySelector('.caja-tecla__principal'); if (f) f.focus({ preventScroll: true }); }
   }
 
-  function selectorDe(nodo) {
-    if (nodo.hasAttribute('data-muestra')) return '[data-muestra="' + nodo.getAttribute('data-muestra') + '"]';
-    if (nodo.hasAttribute('data-ficha-agregar')) return '[data-ficha-agregar]';
-    if (nodo.hasAttribute('data-ficha-cantidad')) return '[data-ficha-cantidad="' + nodo.getAttribute('data-ficha-cantidad') + '"]';
-    if (nodo.hasAttribute('data-opcion') && nodo.classList.contains('caja-gajo')) return '.caja-gajo[data-opcion="' + nodo.getAttribute('data-opcion') + '"]';
-    return '.caja-tecla__principal';
-  }
-
-  // También con movimiento reducido: ahí el CSS cambia el salto por un
-  // destello de fondo. Sin ninguna señal, tocar la tecla de un pan que pide
-  // elegir gajo no hacía nada visible.
+  // También con movimiento reducido: ahí el CSS cambia el salto del disco
+  // por un fundido (caja.css, «Movimiento reducido»). En teléfono el ticket
+  // está escondido y el disco es la única señal: sin ella, una pieza sumada
+  // a un pan que ya estaba en la venta no se notaría.
   function pulsar(nodo) {
     if (!nodo) return;
     nodo.classList.remove('is-pulso');
@@ -356,59 +320,579 @@
     nodo.classList.add('is-pulso');
   }
 
-  // FLIP: la tecla crece en su sitio y las vecinas se apartan con suavidad.
-  function conMovimiento(cambio) {
-    if (U.reduce.matches || !el.teclas || !el.teclas.animate) { cambio(); return; }
-    var antes = {};
-    Array.prototype.forEach.call(el.teclas.children, function (t) { antes[t.getAttribute('data-tecla')] = t.getBoundingClientRect(); });
-    cambio();
-    Array.prototype.forEach.call(el.teclas.children, function (t) {
-      var a = antes[t.getAttribute('data-tecla')];
-      if (!a) return;
-      var b = t.getBoundingClientRect();
-      var dx = a.left - b.left, dy = a.top - b.top, sx = a.width / b.width, sy = a.height / b.height;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) return;
-      t.animate([
-        { transformOrigin: 'top left', transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' },
-        { transformOrigin: 'top left', transform: 'none' }
-      ], { duration: 280, easing: 'cubic-bezier(.16,1,.3,1)' });
-    });
+  // ── Opciones por pasos ────────────────────────────────────────
+  //
+  // La hoja de opciones del POS de Restaurante (punto-de-venta.js, «Opciones
+  // de un platillo»), con su mismo marcado y sus estilos (.mmodal-opts en
+  // _variantes.scss, que ya viaja en operation.css): un paso por grupo, la
+  // fila de pasos con lo elegido en cada uno, tocar una opción pasa sola al
+  // siguiente, y Atrás / Siguiente / Agregar al pie. Antes la tecla crecía en
+  // su sitio con todos los grupos apilados; el usuario pidió (nov 2026) que
+  // las variantes fueran por pasos, como en el Restaurante, y después que
+  // TODAS pasaran por aquí: los gajos (un grupo de 2 a 4 opciones partiendo
+  // la tecla) se retiraron.
+  //
+  // Lo propio de la caja: la cantidad llega del multiplicador (teclear 3 y
+  // tocar el pan: «Agregar 3 × $42»), y una opción con pieza propia dice
+  // cuántas quedan en la vitrina.
+
+  var opciones = null;
+
+  // El respiro entre tocar una opción y pasar al siguiente paso, y la guarda
+  // del doble toque: los mismos tiempos que el POS de Restaurante.
+  var OPCIONES_AVANCE_MS = 180;
+  var OPCIONES_DOBLE_TOQUE_MS = 320;
+
+  function opcionElegida(h, gi) {
+    var id = h.seleccion[gi];
+    return h.p.g[gi].o.filter(function (o) { return o.id === id; })[0] || null;
   }
 
-  function abrirFicha(id) {
-    var p = estado.porId[id];
-    if (!p) return;
-    ficha = { oferta: id, elegidas: [], cantidad: tomarMultiplicador() || 1 };
-    conMovimiento(function () { estado.abierta = id; pintarTeclas(); });
-    var t = el.teclas.querySelector('[data-tecla="' + id + '"]');
-    var primero = t && (t.querySelector('.caja-muestra.is-on') || t.querySelector('.caja-muestra'));
-    if (primero) primero.focus({ preventScroll: true });
-    if (t) asomar(t);
+  // Primer paso al que le falta su elección (sólo un grupo sin
+  // predeterminada), o -1.
+  function primerPasoFaltante(h) {
+    for (var gi = 0; gi < h.p.g.length; gi++) if (!opcionElegida(h, gi)) return gi;
+    return -1;
   }
 
-  /**
-   * Desplaza la vitrina para que la tecla extendida se vea entera (o, si no
-   * cabe, desde arriba). Medida con offsetTop y no con getBoundingClientRect:
-   * el FLIP acaba de ponerle un transform y el rectángulo era el de ANTES de
-   * crecer, así que el pie de la ficha quedaba cortado. En teléfono descuenta
-   * la barra «Cobrar», que flota sobre la vitrina.
+  /*
+   * Precio y rótulo con lo elegido. Un grupo obligatorio sin elegir no suma,
+   * pero su opción más barata es un piso real: `minimo` lo incluye para poder
+   * decir «desde $X» mientras falta. El servidor recalcula todo al vender.
    */
-  function asomar(t) {
-    var tapa = el.barra && !el.barra.hidden && compacto.matches ? el.barra.offsetHeight + 24 : 0;
-    var arriba = el.teclas.scrollTop;
-    var alto = el.teclas.clientHeight - tapa;
-    var top = t.offsetTop, bottom = top + t.offsetHeight;
-    var destino = null;
-    if (bottom > arriba + alto - 12) destino = Math.min(top - 12, bottom - alto + 12);
-    else if (top < arriba + 12) destino = top - 12;
-    if (destino !== null) el.teclas.scrollTo({ top: Math.max(0, destino), behavior: U.reduce.matches ? 'auto' : 'smooth' });
+  function resumenOpciones(h) {
+    var delta = 0, piso = 0, exacto = true;
+    var ops = [], etiqueta = [], faltan = [];
+    h.p.g.forEach(function (g, gi) {
+      var op = opcionElegida(h, gi);
+      if (!op) {
+        faltan.push(g.n);
+        var deltas = g.o.length ? g.o.map(function (o) { return o.delta; }) : [0];
+        var menor = Math.min.apply(null, deltas);
+        piso += menor;
+        if (Math.max.apply(null, deltas) !== menor) exacto = false;
+        return;
+      }
+      ops.push(op);
+      delta += op.delta;
+      if (!op.def) etiqueta.push(op.n);
+    });
+    var precio = h.p.precio + delta;
+    return {
+      ops: ops,
+      ids: ops.map(function (o) { return o.id; }),
+      etiqueta: etiqueta.join(' · '),
+      precio: precio,
+      minimo: precio + piso,
+      exacto: exacto,
+      faltan: faltan
+    };
   }
 
-  function cerrarFicha(devolverFoco) {
-    if (estado.abierta === null) return;
-    var id = estado.abierta;
-    conMovimiento(function () { estado.abierta = null; pintarTeclas(); });
-    if (devolverFoco) { var b = el.teclas.querySelector('[data-tecla="' + id + '"] .caja-tecla__principal'); if (b) b.focus({ preventScroll: true }); }
+  /*
+   * Agregar: verbo a la izquierda y precio a la derecha, también mientras
+   * falta algo. Si lo que falta está en OTRO paso, el botón dice «Elige
+   * leche» y lleva ahí (data-opts-ir); sólo se apaga si falta en el paso que
+   * se está viendo.
+   */
+  function botonConfirmarOpciones(h, r) {
+    var verbo = r.faltan.length ? 'Elige ' + r.faltan[0].toLowerCase() : 'Agregar';
+    var precio = (r.faltan.length && !r.exacto ? 'desde ' : '') + U.dinero(r.faltan.length ? r.minimo : r.precio, true);
+    if (h.cantidad > 1) precio = h.cantidad + ' × ' + precio;
+    var falta = primerPasoFaltante(h);
+    var irA = r.faltan.length && falta !== h.paso ? falta : -1;
+    var apagado = r.faltan.length && irA < 0;
+    return '<button type="button" class="mmodal-btn mmodal-btn--primary mmodal-opts__confirmar" data-opts-confirmar' +
+      (irA >= 0 ? ' data-opts-ir="' + irA + '"' : '') + (apagado ? ' disabled' : '') + '>' +
+      // El espacio entre los <span> no se ve (es un flex) pero hace que el
+      // nombre accesible sea «Agregar $42» y no «Agregar$42».
+      '<span class="mmodal-opts__verbo">' + U.esc(verbo) + '</span> ' +
+      '<span class="mmodal-opts__precio">' + U.esc(precio) + '</span></button>';
+  }
+
+  function etiquetaBoton(icono, texto, despues) {
+    var svg = '<span class="mmodal-btn__icon">' + U.icono(icono) + '</span>';
+    var txt = '<span class="mmodal-btn__text">' + U.esc(texto) + '</span>';
+    return despues ? txt + svg : svg + txt;
+  }
+
+  // El trazo op-* de la opción (las plantillas de la vista) o, sin él, su
+  // inicial en el mismo hueco. Siempre decorativo: el nombre es la etiqueta.
+  function iconoOpcionHtml(o, extra) {
+    var svg = o.i ? U.icono(o.i) : '';
+    if (svg) return '<span class="mmodal-opts__pill-icono" aria-hidden="true">' + svg + (extra || '') + '</span>';
+    var inicial = String(o.n || '').trim().charAt(0).toUpperCase();
+    return '<span class="mmodal-opts__pill-icono mmodal-opts__pill-icono--inicial" aria-hidden="true">' + U.esc(inicial) + (extra || '') + '</span>';
+  }
+
+  // Hasta cuatro, en una fila; con más, la rejilla que deje la última fila
+  // más llena (5 → 3+2, 7 → 4+3, 9 → 3×3). Igual que en el Restaurante.
+  function columnasOpciones(n) {
+    if (n <= 4) return Math.max(n, 1);
+    if (n % 4 === 0 || n % 4 === 3) return 4;
+    if (n % 3 === 0 || n <= 6) return 3;
+    return 4;
+  }
+
+  function conIconosOpciones(g) {
+    return g.o.some(function (o) { return !!(o.i && U.icono(o.i)); });
+  }
+
+  // Lo que queda en la vitrina con esa opción, si la opción cambia la pieza
+  // (la concha con nata, la media docena). Va dentro de la tesela, bajo el
+  // nombre: es parte de lo que se elige.
+  function vitrinaOpcionHtml(p, o) {
+    if (!o.pz) return '';
+    var n = disponibles(piezaDe(p, [o]));
+    if (n === null) return '';
+    return '<span class="caja-opts__vitrina' + (n <= 0 ? ' is-agotada' : '') + '">' + (n > 0 ? U.textoPiezas(n) + ' en vitrina' : 'Agotado') + '</span>';
+  }
+
+  /*
+   * Un paso: el grupo como pregunta y sus opciones como teselas, en un
+   * radiogroup con tabindex móvil. La etiqueta lleva oculto «Paso 2 de 3:»,
+   * que es lo que oye el lector al entrar.
+   */
+  function pasoOpcionesHtml(h, gi) {
+    var g = h.p.g[gi];
+    var elegido = h.seleccion[gi];
+    var falta = !elegido;
+    var total = h.p.g.length;
+    var iconos = conIconosOpciones(g);
+    // Si alguna opción del paso dice su vitrina, las demás guardan el renglón
+    // vacío: la cifra va bajo el nombre y, sin él, los nombres de la fila
+    // dejaban de estar a la misma altura.
+    var vitrinas = g.o.map(function (o) { return vitrinaOpcionHtml(h.p, o); });
+    var hueco = vitrinas.some(Boolean) ? '<span class="caja-opts__vitrina is-vacia" aria-hidden="true"></span>' : '';
+    var html = '<section class="mmodal-opts__grupo' + (falta ? ' is-falta' : '') + '" data-opts-paso="' + gi + '">' +
+      '<p class="mmodal-opts__grupo-nombre" id="caja-opts-g' + gi + '">' +
+      (total > 1 ? '<span class="operational-visually-hidden">Paso ' + (gi + 1) + ' de ' + total + ': </span>' : '') +
+      '<span class="mmodal-opts__grupo-texto">' + U.esc(g.n) + '</span>' +
+      (g.req ? '<span class="mmodal-opts__req">' + (falta ? 'Elige una' : 'Obligatorio') + '</span>' : '') + '</p>' +
+      '<div class="mmodal-opts__pills' + (iconos ? '' : ' mmodal-opts__pills--sin-iconos') + '"' +
+      ' style="--opts-cols:' + columnasOpciones(g.o.length) + '" role="radiogroup" aria-labelledby="caja-opts-g' + gi + '">';
+    g.o.forEach(function (o, oi) {
+      var on = o.id === elegido;
+      var foco = on || (!elegido && oi === 0);
+      var marca = '<span class="mmodal-opts__pill-marca">' + U.icono('check') + '</span>';
+      var delta = o.delta ? '<span class="mmodal-opts__pill-delta">' + (o.delta > 0 ? '+' : '−') + U.dinero(Math.abs(o.delta), true) + '</span>' : '';
+      var nombre = '<span class="mmodal-opts__pill-nombre">' + U.esc(o.n) + '</span>';
+      var nota = o.def ? '<span class="mmodal-opts__pill-nota">Como en la carta</span>' : '';
+      html += '<button type="button" role="radio" aria-checked="' + on + '" tabindex="' + (foco ? '0' : '-1') + '"' +
+        ' class="mmodal-opts__pill' + (on ? ' is-on' : '') + '" data-opt-g="' + gi + '" data-opt-id="' + o.id + '">' +
+        (iconos
+          ? '<span class="mmodal-opts__pill-cabeza">' + iconoOpcionHtml(o, marca) + delta + '</span>' + nota + nombre
+          : marca + nota + nombre + delta) +
+        (vitrinas[oi] || hueco) +
+        (oi < 9 ? '<kbd class="mmodal-opts__pill-tecla" aria-hidden="true">' + (oi + 1) + '</kbd>' : '') +
+        '</button>';
+    });
+    return html + '</div></section>';
+  }
+
+  /*
+   * La fila de pasos: cada uno dice su grupo y lo que lleva. El estado se
+   * lee por forma y texto (actual relleno, visto con palomita, pendiente con
+   * su número, sin elegir con «Elige una»). Un tope de tabulador, flechas
+   * dentro; todos llevan a su paso.
+   */
+  function pasosOpcionesHtml(h) {
+    if (h.p.g.length < 2) return '';
+    var html = '<ol class="mmodal-opts__pasos-lista">';
+    h.p.g.forEach(function (g, gi) {
+      var op = opcionElegida(h, gi);
+      var actual = gi === h.paso;
+      var estadoPaso = actual ? 'is-actual' : (!op ? 'is-falta' : (h.visitados[gi] ? 'is-hecho' : 'is-pendiente'));
+      var marca = estadoPaso === 'is-hecho' ? U.icono('check') : String(gi + 1);
+      html += '<li><button type="button" class="mmodal-opts__paso ' + estadoPaso + '" data-opts-ir="' + gi + '"' +
+        (actual ? ' aria-current="step"' : '') + ' tabindex="' + (actual ? '0' : '-1') + '">' +
+        '<span class="mmodal-opts__paso-marca" aria-hidden="true">' + marca + '</span>' +
+        '<span class="mmodal-opts__paso-texto">' +
+        '<span class="mmodal-opts__paso-grupo">' + U.esc(g.n) + '</span> ' +
+        '<span class="mmodal-opts__paso-valor">' + U.esc(op ? op.n : 'Elige una') + '</span>' +
+        '</span></button></li>';
+    });
+    return html + '</ol>';
+  }
+
+  /*
+   * El pie: lo que lleva y las acciones. A la izquierda «Atrás» (o «Cancelar»
+   * en el primero); a la derecha, en el último paso, agregar; en los demás,
+   * «Siguiente» y, si ya no falta nada, también agregar: lo normal en el
+   * mostrador es aceptar lo que viene. Una sola principal.
+   */
+  function pieOpcionesHtml(h, r) {
+    var ultimo = h.paso === h.p.g.length - 1;
+    var atras = h.paso > 0
+      ? '<button type="button" class="mmodal-btn mmodal-btn--ghost mmodal-opts__atras" data-opts-atras>' + etiquetaBoton('chevron-izquierda', 'Atrás') + '</button>'
+      : '<button type="button" class="mmodal-btn mmodal-btn--ghost" data-opts-cerrar>Cancelar</button>';
+    var derecha;
+    var tres = false;
+    if (ultimo) {
+      derecha = botonConfirmarOpciones(h, r);
+    } else if (r.faltan.length) {
+      derecha = '<button type="button" class="mmodal-btn mmodal-btn--primary mmodal-opts__siguiente" data-opts-siguiente' +
+        (opcionElegida(h, h.paso) ? '' : ' disabled') + '>' + etiquetaBoton('chevron-derecha', 'Siguiente', true) + '</button>';
+    } else {
+      derecha = '<button type="button" class="mmodal-btn mmodal-btn--outline mmodal-opts__siguiente" data-opts-siguiente>' +
+        etiquetaBoton('chevron-derecha', 'Siguiente', true) + '</button>' + botonConfirmarOpciones(h, r);
+      tres = true;
+    }
+    // Con todo elegido, la vitrina de esa combinación: es lo que la cajera
+    // necesita saber antes de vender una pieza que ya no está.
+    var vitrina = '';
+    if (!r.faltan.length) {
+      var n = disponibles(piezaDe(h.p, r.ops));
+      if (n !== null) vitrina = ' · ' + (n > 0 ? U.textoPiezas(n) + ' en vitrina' : 'agotado en vitrina, se vende igual');
+    }
+    return '<p class="mmodal-opts__resumen"><span class="mmodal-opts__resumen-rotulo">Lleva</span> ' +
+      '<span class="mmodal-opts__resumen-texto">' + U.esc((r.etiqueta || 'Como en la carta') + vitrina) + '</span></p>' +
+      '<div class="mmodal-opts__acciones' + (tres ? ' mmodal-opts__acciones--tres' : '') + '">' + atras + derecha + '</div>';
+  }
+
+  function eyebrowOpciones(h) {
+    var total = h.p.g.length;
+    return total < 2 ? 'Opciones' : 'Paso ' + (h.paso + 1) + ' de ' + total;
+  }
+
+  /*
+   * Los moldes: una copia invisible de cada paso apilada en la misma celda
+   * que el cuerpo, para que la hoja mida lo que su paso más alto y no cambie
+   * de alto al pasar de uno a otro (el pie no se mueve bajo el pulgar). Sin
+   * ids, roles, datos ni tope de tabulador.
+   */
+  function moldesOpcionesHtml(h) {
+    if (h.p.g.length < 2) return '';
+    var html = '';
+    h.p.g.forEach(function (g, gi) {
+      html += pasoOpcionesHtml(h, gi)
+        .replace(/ (?:id|role|aria-[a-z]+|data-[a-z-]+)="[^"]*"/g, '')
+        .replace(/ tabindex="[^"]*"/g, ' tabindex="-1"');
+    });
+    return '<div class="mmodal-opts__moldes" aria-hidden="true" inert>' + html + '</div>';
+  }
+
+  // El armazón se pinta una vez; el paso entra y sale dentro de `vista` y la
+  // fila de pasos y el pie se repintan solos (repintar todo mataba la
+  // transición y el foco).
+  function pintarHojaOpciones() {
+    var h = opciones;
+    if (!h) return;
+    h.card.innerHTML = '<div class="mmodal-opts__head">' +
+      '<div><p class="mmodal-opts__eyebrow" data-opts-eyebrow></p>' +
+      '<h3 class="mmodal-opts__titulo" id="caja-opts-titulo">' + U.esc(h.p.n) + '</h3></div>' +
+      '<button type="button" class="mmodal-opts__cerrar" data-opts-cerrar aria-label="Cerrar opciones">' + U.icono('cerrar') + '</button>' +
+      '</div>' +
+      (h.p.g.length > 1 ? '<nav class="mmodal-opts__pasos" aria-label="Pasos" data-opts-pasos></nav>' : '') +
+      '<div class="mmodal-opts__escenario">' +
+      '<div class="mmodal-opts__cuerpo"><div class="mmodal-opts__vista" data-opts-vista>' + pasoOpcionesHtml(h, h.paso) + '</div></div>' +
+      moldesOpcionesHtml(h) +
+      '</div>' +
+      '<div class="mmodal-opts__pie" data-opts-pie></div>';
+    pintarEstadoOpciones();
+  }
+
+  function pintarEstadoOpciones() {
+    var h = opciones;
+    if (!h) return;
+    h.card.querySelector('[data-opts-eyebrow]').textContent = eyebrowOpciones(h);
+    var pasos = h.card.querySelector('[data-opts-pasos]');
+    if (pasos) {
+      pasos.innerHTML = pasosOpcionesHtml(h);
+      // La fila desborda en el teléfono: el paso actual se trae a la vista en
+      // su carril (scrollIntoView movería también la hoja).
+      var actual = pasos.querySelector('[aria-current="step"]');
+      if (actual) {
+        var izq = actual.offsetLeft;
+        var der = izq + actual.offsetWidth;
+        if (izq < pasos.scrollLeft || der > pasos.scrollLeft + pasos.clientWidth) {
+          pasos.scrollLeft = Math.max(0, izq - (pasos.clientWidth - actual.offsetWidth) / 2);
+        }
+      }
+    }
+    h.card.querySelector('[data-opts-pie]').innerHTML = pieOpcionesHtml(h, resumenOpciones(h));
+  }
+
+  // Marca la elección en el paso visible sin repintarlo: el foco y la
+  // transición de la tesela se quedan donde están.
+  function marcarOpcionElegida(gi) {
+    var h = opciones;
+    var paso = h.card.querySelector('.mmodal-opts__grupo[data-opts-paso="' + gi + '"]:not(.is-saliendo)');
+    if (!paso) return;
+    var elegido = h.seleccion[gi];
+    Array.prototype.forEach.call(paso.querySelectorAll('[data-opt-id]'), function (b) {
+      var on = Number(b.getAttribute('data-opt-id')) === elegido;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+    });
+    paso.classList.toggle('is-falta', !elegido);
+    var req = paso.querySelector('.mmodal-opts__req');
+    if (req) req.textContent = elegido ? 'Obligatorio' : 'Elige una';
+  }
+
+  // `avanzar`: sólo con el puntero. Las flechas eligen sin moverse de paso
+  // (radiogroup) y Enter avanza por su cuenta.
+  function elegirOpcion(gi, id, avanzar) {
+    var h = opciones;
+    if (!h) return;
+    clearTimeout(h.avance);
+    h.seleccion[gi] = id;
+    marcarOpcionElegida(gi);
+    pintarEstadoOpciones();
+    if (avanzar && gi === h.paso && gi < h.p.g.length - 1) {
+      h.avance = window.setTimeout(function () {
+        if (opciones === h && h.paso === gi) irAPasoOpciones(gi + 1);
+      }, OPCIONES_AVANCE_MS);
+    }
+  }
+
+  function enfocarPasoOpciones(paso) {
+    var destino = paso && (paso.querySelector('[data-opt-id][tabindex="0"]') || paso.querySelector('[data-opt-id]'));
+    if (destino) destino.focus({ preventScroll: true });
+  }
+
+  function detenerCambioOpciones(h) {
+    (h.anims || []).forEach(function (a) { try { a.cancel(); } catch (e) { /* ya terminó */ } });
+    h.anims = [];
+    var vista = h.card ? h.card.querySelector('[data-opts-vista]') : null;
+    if (!vista) return;
+    vista.classList.remove('is-cambiando');
+    Array.prototype.forEach.call(vista.querySelectorAll('.is-saliendo'), function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
+  }
+
+  /*
+   * Cambio de paso: el que sale se va hacia el lado contrario y el que entra
+   * llega del lado del viaje. Web Animations: un toque a media transición la
+   * cancela y empieza la siguiente sin esperar. Con movimiento reducido, un
+   * fundido corto (dos pasos de dos opciones se parecen mucho).
+   */
+  function irAPasoOpciones(n) {
+    var h = opciones;
+    if (!h || n < 0 || n > h.p.g.length - 1 || n === h.paso) return;
+    clearTimeout(h.avance);
+    detenerCambioOpciones(h);
+    var dir = n > h.paso ? 1 : -1;
+    var vista = h.card.querySelector('[data-opts-vista]');
+    var cuerpo = h.card.querySelector('.mmodal-opts__cuerpo');
+    var vieja = vista.querySelector('.mmodal-opts__grupo');
+
+    h.paso = n;
+    h.visitados[n] = true;
+    var molde = document.createElement('div');
+    molde.innerHTML = pasoOpcionesHtml(h, n);
+    var nueva = molde.firstChild;
+    if (vieja) {
+      vieja.classList.add('is-saliendo');
+      vieja.setAttribute('aria-hidden', 'true');
+      vieja.inert = true;
+    }
+    vista.appendChild(nueva);
+    cuerpo.scrollTop = 0;
+    pintarEstadoOpciones();
+    enfocarPasoOpciones(nueva);
+
+    if (!vieja) return;
+    if (U.reduce.matches || typeof nueva.animate !== 'function') {
+      detenerCambioOpciones(h);
+      if (typeof nueva.animate === 'function') h.anims = [nueva.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' })];
+      return;
+    }
+    var dx = 24 * dir;
+    vista.classList.add('is-cambiando');
+    var salida = vieja.animate(
+      [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: 'translateX(' + (-dx) + 'px)' }],
+      { duration: 140, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }
+    );
+    var entrada = nueva.animate(
+      [{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'translateX(0)' }],
+      { duration: 220, delay: 40, easing: 'cubic-bezier(.22, .61, .36, 1)', fill: 'backwards' }
+    );
+    h.anims = [salida, entrada];
+    entrada.onfinish = function () { if (opciones === h) detenerCambioOpciones(h); };
+  }
+
+  function abrirOpciones(ofertaId, origen) {
+    var p = estado.porId[ofertaId];
+    if (!p || !p.g || !p.g.length) return;
+    cerrarOpciones(false);
+    cerrarAtajos();
+    var seleccion = {};
+    p.g.forEach(function (g, gi) { var d = predeterminada(g); seleccion[gi] = d ? d.id : null; });
+    var hoja = document.createElement('div');
+    hoja.className = 'mmodal-opts caja-opts';
+    hoja.innerHTML = '<div class="mmodal-opts__bd" data-opts-cerrar></div>' +
+      '<div class="mmodal-opts__card" role="dialog" aria-modal="true" aria-labelledby="caja-opts-titulo"></div>';
+    document.body.appendChild(hoja);
+    opciones = {
+      el: hoja,
+      card: hoja.querySelector('.mmodal-opts__card'),
+      p: p,
+      seleccion: seleccion,
+      cantidad: tomarMultiplicador() || 1,
+      origen: origen || null,
+      paso: 0,
+      visitados: { 0: true },
+      avance: 0,
+      // El toque que abrió la hoja cuenta como el primero: el segundo de un
+      // doble toque sobre la tecla caería en una tesela o en el velo.
+      toque: { t: Date.now(), paso: -1 },
+      anims: []
+    };
+    // Abre en el primer paso que pide respuesta: los de antes ya traen su
+    // predeterminada y la fila de pasos la enseña, para volver si el cliente
+    // pidió otra cosa.
+    var falta = primerPasoFaltante(opciones);
+    if (falta > 0) {
+      opciones.paso = falta;
+      opciones.visitados = {};
+      opciones.visitados[falta] = true;
+    }
+    hoja.addEventListener('click', clicOpciones);
+    pintarHojaOpciones();
+    // Si no falta nada, el foco va a agregar: lo normal es aceptar lo
+    // predeterminado. Si falta, a la primera opción del paso.
+    var destino = resumenOpciones(opciones).faltan.length ? null : hoja.querySelector('[data-opts-confirmar]');
+    if (destino) destino.focus({ preventScroll: true });
+    else enfocarPasoOpciones(hoja.querySelector('[data-opts-vista] .mmodal-opts__grupo'));
+    requestAnimationFrame(function () { hoja.classList.add('is-open'); });
+  }
+
+  function cerrarOpciones(devolverFoco) {
+    if (!opciones) return;
+    var h = opciones;
+    opciones = null;
+    clearTimeout(h.avance);
+    (h.anims || []).forEach(function (a) { try { a.cancel(); } catch (e) { /* ya terminó */ } });
+    if (h.el.parentNode) h.el.parentNode.removeChild(h.el);
+    if (devolverFoco !== false) enfocarTecla(h.p.id);
+  }
+
+  // La tecla se repinta al agregar: el foco vuelve a la de ahora, no a la
+  // que abrió la hoja.
+  function enfocarTecla(id) {
+    var b = el.teclas && el.teclas.querySelector('[data-tecla="' + id + '"] .caja-tecla__principal');
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  function confirmarOpciones() {
+    var h = opciones;
+    if (!h) return;
+    var r = resumenOpciones(h);
+    if (r.faltan.length) return;
+    var id = h.p.id;
+    cerrarOpciones(false);
+    var linea = agregar(id, r.ids, h.cantidad);
+    var t = el.teclas && el.teclas.querySelector('[data-tecla="' + id + '"]');
+    if (linea) pulsar(t && t.querySelector('.caja-tecla__cuenta'));
+    enfocarTecla(id);
+  }
+
+  // ¿Es este toque el segundo de un doble toque que ya cambió de paso (o que
+  // abrió la hoja)? Sólo puntero: Enter y Espacio llegan con detail 0.
+  function toqueRepetidoOpciones(h, e) {
+    if (!(e.detail > 0)) return false;
+    var ahora = Date.now();
+    if (h.toque && h.toque.paso !== h.paso && ahora - h.toque.t < OPCIONES_DOBLE_TOQUE_MS) return true;
+    h.toque = { t: ahora, paso: h.paso };
+    return false;
+  }
+
+  function clicOpciones(e) {
+    var h = opciones;
+    if (!h || !h.el.contains(e.target)) return;
+    // El velo también tiene guarda: el segundo toque de un doble toque en la
+    // tecla caía en él y cerraba la hoja recién abierta.
+    if (e.target.closest('[data-opt-id], [data-opts-pie] button, .mmodal-opts__bd') && toqueRepetidoOpciones(h, e)) return;
+    if (e.target.closest('[data-opts-cerrar]')) { cerrarOpciones(); return; }
+    var confirmar = e.target.closest('[data-opts-confirmar]');
+    if (confirmar) {
+      var ir = confirmar.getAttribute('data-opts-ir');
+      if (ir !== null) irAPasoOpciones(Number(ir));
+      else confirmarOpciones();
+      return;
+    }
+    if (e.target.closest('[data-opts-atras]')) { irAPasoOpciones(h.paso - 1); return; }
+    if (e.target.closest('[data-opts-siguiente]')) { irAPasoOpciones(h.paso + 1); return; }
+    var paso = e.target.closest('.mmodal-opts__paso[data-opts-ir]');
+    if (paso) { irAPasoOpciones(Number(paso.getAttribute('data-opts-ir'))); return; }
+    var pill = e.target.closest('[data-opt-id]');
+    // Espacio sobre la opción llega como clic con detail 0: elige sin
+    // avanzar, como las flechas.
+    if (pill && !pill.closest('.is-saliendo')) elegirOpcion(Number(pill.getAttribute('data-opt-g')), Number(pill.getAttribute('data-opt-id')), e.detail > 0);
+  }
+
+  /*
+   * Teclado de la hoja, el del Restaurante:
+   *   · Esc la cierra y Tab no sale de ella.
+   *   · Flechas en un paso: eligen sin cambiar de paso (radiogroup).
+   *   · Enter sobre una opción: la elige y pasa al siguiente; en el último,
+   *     agrega si ya no falta nada (si falta, lleva a ese paso).
+   *   · Retroceso: el paso anterior.
+   *   · 1–9: la opción con ese número (el que enseña la tesela) y, como un
+   *     toque, el siguiente paso. En el último no agrega solo: eso es Enter.
+   *   · En la fila de pasos: flechas, Inicio y Fin mueven el foco.
+   */
+  function teclaOpciones(e) {
+    var h = opciones;
+    if (e.key === 'Escape') { e.preventDefault(); cerrarOpciones(); return; }
+    // Enter abre la hoja desde la tecla con el foco ya en «Agregar»: un Enter
+    // sostenido un instante de más agregaba lo predeterminado sin mirar.
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; }
+    var t = e.target;
+    var pill = t && t.closest ? t.closest('[data-opt-id]') : null;
+    var chip = t && t.closest ? t.closest('.mmodal-opts__paso') : null;
+    if (pill && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+      e.preventDefault();
+      var hermanos = Array.prototype.slice.call(pill.parentNode.querySelectorAll('[data-opt-id]'));
+      var salto = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      var siguiente = hermanos[(hermanos.indexOf(pill) + salto + hermanos.length) % hermanos.length];
+      elegirOpcion(Number(siguiente.getAttribute('data-opt-g')), Number(siguiente.getAttribute('data-opt-id')), false);
+      siguiente.focus();
+      return;
+    }
+    if (chip && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) {
+      e.preventDefault();
+      var chips = Array.prototype.slice.call(h.card.querySelectorAll('.mmodal-opts__paso'));
+      var i = chips.indexOf(chip);
+      var j = e.key === 'Home' ? 0 : e.key === 'End' ? chips.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + chips.length) % chips.length;
+      chips.forEach(function (c, k) { c.tabIndex = k === j ? 0 : -1; });
+      chips[j].focus();
+      return;
+    }
+    if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var visible = h.card.querySelector('[data-opts-vista] .mmodal-opts__grupo:not(.is-saliendo)');
+      var porNumero = visible ? visible.querySelectorAll('[data-opt-id]')[Number(e.key) - 1] : null;
+      if (porNumero) {
+        e.preventDefault();
+        elegirOpcion(Number(porNumero.getAttribute('data-opt-g')), Number(porNumero.getAttribute('data-opt-id')), true);
+        porNumero.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (e.key === 'Enter' && pill) {
+      e.preventDefault();
+      var gi = Number(pill.getAttribute('data-opt-g'));
+      elegirOpcion(gi, Number(pill.getAttribute('data-opt-id')), false);
+      if (gi < h.p.g.length - 1) { irAPasoOpciones(gi + 1); return; }
+      var falta = primerPasoFaltante(h);
+      if (falta >= 0) { irAPasoOpciones(falta); return; }
+      confirmarOpciones();
+      return;
+    }
+    if (e.key === 'Backspace') {
+      if (h.paso > 0) { e.preventDefault(); irAPasoOpciones(h.paso - 1); }
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    var items = Array.prototype.slice.call(h.card.querySelectorAll('button:not([disabled]):not([tabindex="-1"])'))
+      .filter(function (b) { return !b.closest('.is-saliendo, .mmodal-opts__moldes'); });
+    if (!items.length) return;
+    var primero = items[0];
+    var ultimo = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+    else if (!h.card.contains(document.activeElement)) { e.preventDefault(); primero.focus(); }
   }
 
   // ── Ticket ────────────────────────────────────────────────────
@@ -523,7 +1007,9 @@
 
   function lineaHtml(l) {
     var clases = 'caja-linea' + (l.nueva ? ' is-nueva' : '') + (l.tocada && !l.nueva ? ' is-tocada' : '');
-    return '<li class="' + clases + '" data-linea="' + U.esc(l.clave) + '">' +
+    var p = estado.porId[l.oferta];
+    // La línea lleva el color de la familia de su pan (el punto junto al nombre).
+    return '<li class="' + clases + '" data-linea="' + U.esc(l.clave) + '"' + (p ? attrFamilia(p.c) : '') + '>' +
       '<div class="caja-linea__info"><span class="caja-linea__nombre">' + U.esc(l.nombre) + '</span>' +
       (l.etiqueta ? '<span class="caja-linea__variante">' + U.esc(l.etiqueta) + '</span>' : '') +
       '<span class="caja-linea__unitario">' + U.dinero(l.precio, true) + ' c/u</span></div>' +
@@ -631,8 +1117,9 @@
 
   function abrirAtajos(boton) {
     cerrarAtajos();
+    // Sólo panes sin opciones: los que tienen abren la hoja, que lleva su
+    // propia cantidad (el multiplicador tecleado).
     var ofertaId = parseInt(boton.getAttribute('data-agregar'), 10);
-    var opcion = boton.getAttribute('data-opcion');
     var p = estado.porId[ofertaId];
     if (!p) return;
     var r = boton.getBoundingClientRect();
@@ -644,7 +1131,6 @@
       return '<button type="button" role="menuitem" class="caja-atajos__btn" data-atajo="' + n + '">' + n + '</button>';
     }).join('');
     atajos.dataset.oferta = String(ofertaId);
-    atajos.dataset.opcion = opcion || '';
     document.body.appendChild(atajos);
     var w = atajos.offsetWidth, h = atajos.offsetHeight;
     var left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
@@ -673,7 +1159,7 @@
 
   function abrirPago(metodo) {
     if (!estado.lineas.length || (estado.pago && estado.pago.enviando)) return;
-    cerrarFicha(false);
+    cerrarOpciones(false);
     cerrarAtajos();
     if (compacto.matches) abrirTicketHoja();
     estado.pago = { metodo: metodo, recibido: metodo === 'tarjeta' ? totalCentavos() : 0, tecleado: '', teclado: false, clave: U.clave('venta'), enviando: false, error: '' };
@@ -741,7 +1227,7 @@
     // Pie: el cambio y el cobro, fijos. Es lo que se lee y se toca al final.
     html += '<div class="caja-pago__pie">';
     if (pg.metodo === 'efectivo') {
-      html += '<div class="caja-pago__cambio' + (pg.recibido && !falta ? ' is-listo' : '') + '"><span class="caja-pago__rotulo">' + (falta && pg.recibido ? 'Faltan' : 'Cambio') + '</span><span class="caja-pago__cifra-cambio">' +
+      html += '<div class="caja-pago__cambio' + (pg.recibido && !falta ? ' is-listo' : '') + (pg.recibido && falta ? ' is-falta' : '') + '"><span class="caja-pago__rotulo">' + (falta && pg.recibido ? 'Faltan' : 'Cambio') + '</span><span class="caja-pago__cifra-cambio">' +
         (pg.recibido ? U.dinero(falta ? total - pg.recibido : cambio) : '—') + '</span></div>';
     }
     if (pg.error) html += '<p class="caja-pago__error" role="alert">' + U.icono('alerta') + '<span>' + U.esc(pg.error) + '</span></p>';
@@ -753,6 +1239,8 @@
       '<kbd class="caja-kbd" aria-hidden="true">Enter</kbd></button>';
     html += '</div>';
     el.pago.innerHTML = html;
+    // El cobro se pinta en el color de su método (ámbar o azul, como el corte).
+    el.pago.setAttribute('data-metodo', pg.metodo);
     el.pago.hidden = false;
     var cuerpo = el.pago.querySelector('.caja-pago__cuerpo');
     if (cuerpo) cuerpo.scrollTop = desplazado;
@@ -1066,7 +1554,7 @@
   function ticketHtml(t) {
     var anulado = t.estado === 'anulado';
     var piezas = t.lineas.reduce(function (s, l) { return s + l.cantidad; }, 0);
-    return '<li class="caja-tk' + (anulado ? ' is-anulado' : '') + '" data-tk="' + t.id + '">' +
+    return '<li class="caja-tk' + (anulado ? ' is-anulado' : '') + '" data-tk="' + t.id + '" data-metodo="' + (t.metodo === 'tarjeta' ? 'tarjeta' : 'efectivo') + '">' +
       '<button type="button" class="caja-tk__fila" data-tk-abrir aria-expanded="false" aria-controls="caja-tk-' + t.id + '">' +
       '<span class="caja-tk__hora">' + U.esc(t.hora) + '</span>' +
       '<span class="caja-tk__folio">Ticket ' + t.id + '</span>' +
@@ -1182,12 +1670,22 @@
     html += '<p class="caja-corte__fecha">' + U.esc(fecha.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })) +
       (c.en_curso ? ' · <span class="caja-corte__vivo">en curso</span>' : '') + '</p>';
     html += '<div class="caja-corte__ventas"><span class="caja-corte__rotulo">Ventas</span><span class="caja-corte__cifra">' + U.dinero(Math.round((res.ventas || 0) * 100)) + '</span></div>';
+    // Reparto efectivo / tarjeta en una barra (la serie del corte: ámbar y
+    // azul). aria-hidden: las dos cifras van abajo en palabras.
+    var efectivo = Math.max(0, Number((c.metodos || {}).efectivo) || 0);
+    var tarjeta = Math.max(0, Number((c.metodos || {}).tarjeta) || 0);
+    if (efectivo + tarjeta > 0) {
+      html += '<div class="caja-corte__reparto" aria-hidden="true">' +
+        (efectivo > 0 ? '<span class="caja-corte__parte caja-corte__parte--efectivo" style="flex-grow:' + efectivo.toFixed(2) + '"></span>' : '') +
+        (tarjeta > 0 ? '<span class="caja-corte__parte caja-corte__parte--tarjeta" style="flex-grow:' + tarjeta.toFixed(2) + '"></span>' : '') +
+        '</div>';
+    }
     html += '<dl class="caja-corte__datos">' +
       dato('Tickets', String(res.tickets || 0)) +
       dato('Ticket promedio', U.dinero(Math.round((res.promedio || 0) * 100))) +
       dato('Piezas', String(c.piezas || 0)) +
-      dato('Efectivo', U.dinero(Math.round(((c.metodos || {}).efectivo || 0) * 100))) +
-      dato('Tarjeta', U.dinero(Math.round(((c.metodos || {}).tarjeta || 0) * 100))) +
+      dato('Efectivo', U.dinero(Math.round(efectivo * 100)), 'efectivo') +
+      dato('Tarjeta', U.dinero(Math.round(tarjeta * 100)), 'tarjeta') +
       dato('Anulados', (c.anulaciones || {}).tickets ? c.anulaciones.tickets + ' · ' + U.dinero(U.centavos(c.anulaciones.total)) : 'Ninguno') +
       '</dl>';
     if ((c.top || []).length) {
@@ -1199,16 +1697,18 @@
     return html;
   }
 
-  function dato(t, v) { return '<div class="caja-corte__dato"><dt>' + U.esc(t) + '</dt><dd>' + U.esc(v) + '</dd></div>'; }
+  /** Una celda del corte; `variante` (efectivo, tarjeta) le pone el punto de su serie. */
+  function dato(t, v, variante) { return '<div class="caja-corte__dato' + (variante ? ' caja-corte__dato--' + variante : '') + '"><dt>' + U.esc(t) + '</dt><dd>' + U.esc(v) + '</dd></div>'; }
 
   function pintarAtajosTeclado(hoja) {
     pieDe(hoja).hidden = true;
     var filas = [
       ['/', 'Buscar un pan (o empieza a escribir)'],
       ['← → ↑ ↓', 'Moverse entre teclas'],
-      ['Enter', 'Agregar el pan con el foco'],
+      ['Enter', 'Agregar el pan con el foco (si tiene opciones, las abre)'],
       ['2 … 99 y Enter', 'Agregar varias piezas de golpe'],
-      ['Alt + 1 … 4', 'Agregar el gajo 1 a 4 de la tecla'],
+      ['1 … 9', 'En las opciones: elegir la opción con ese número'],
+      ['Retroceso', 'En las opciones: volver al paso anterior'],
       ['+ / −', 'Una pieza más o menos de la última línea'],
       ['Supr', 'Quitar la última línea (con Deshacer)'],
       ['F2 · F3', 'Cobrar en efectivo · con tarjeta'],
@@ -1238,7 +1738,7 @@
       if (!r.ok) return;
       cargarVitrina(r.datos.vitrina, false);
       // Con foco: cada 45 s el repintado dejaba a quien usa teclado sin tecla.
-      if (estado.abierta === null) pintarTeclasConFoco();
+      pintarTeclasConFoco();
     });
   }
 
@@ -1301,7 +1801,6 @@
       estado.familia = b.getAttribute('data-familia');
       estado.busqueda = '';
       if (el.buscar) el.buscar.value = '';
-      cerrarFicha(false);
       pintarFamilias();
       pintarTeclas();
       var activa = el.familias.querySelector('.is-activa');
@@ -1321,7 +1820,6 @@
   if (el.buscar) {
     el.buscar.addEventListener('input', function () {
       estado.busqueda = el.buscar.value;
-      cerrarFicha(false);
       pintarTeclas();
     });
     el.buscar.addEventListener('keydown', function (e) {
@@ -1339,7 +1837,7 @@
   if (el.teclas) {
     el.teclas.addEventListener('pointerdown', function (e) {
       var b = e.target.closest('[data-agregar]');
-      if (!b || e.button > 0 || b.hasAttribute('data-crecer') || b.hasAttribute('data-elegir')) return;
+      if (!b || e.button > 0 || b.hasAttribute('data-opciones')) return;
       if (presion) clearTimeout(presion.timer);
       presion = { b: b, x: e.clientX, y: e.clientY, larga: false };
       presion.timer = setTimeout(function () { if (!presion) return; presion.larga = true; U.vibrar(12); abrirAtajos(b); }, PRESION_MS);
@@ -1353,23 +1851,6 @@
     el.teclas.addEventListener('contextmenu', function (e) { if (e.target.closest('[data-agregar]')) e.preventDefault(); });
 
     el.teclas.addEventListener('click', function (e) {
-      var muestra = e.target.closest('[data-muestra]');
-      if (muestra) { elegirMuestra(muestra); return; }
-      if (e.target.closest('[data-ficha-cerrar]')) { cerrarFicha(true); return; }
-      var paso = e.target.closest('[data-ficha-cantidad]');
-      if (paso) {
-        ficha.cantidad = Math.max(1, Math.min(255, ficha.cantidad + parseInt(paso.getAttribute('data-ficha-cantidad'), 10)));
-        repintarTecla(ficha.oferta);
-        anunciar('Cantidad: ' + ficha.cantidad);
-        // En 1 el «−» se deshabilita y el foco se iría al body: pasa al «+».
-        if (!el.teclas.contains(document.activeElement)) { var mas = el.teclas.querySelector('[data-ficha-cantidad="1"]'); if (mas) mas.focus({ preventScroll: true }); }
-        return;
-      }
-      if (e.target.closest('[data-ficha-agregar]')) {
-        var linea = agregar(ficha.oferta, ficha.elegidas, ficha.cantidad);
-        if (linea) cerrarFicha(true);
-        return;
-      }
       var b = e.target.closest('[data-agregar]');
       if (!b) return;
       // El click que sigue a soltar una presión larga no suma, y tampoco debe
@@ -1378,45 +1859,21 @@
       if (presion && presion.larga) { presion = null; e.stopPropagation(); return; }
       presion = null;
       var id = parseInt(b.getAttribute('data-agregar'), 10);
-      if (b.hasAttribute('data-crecer')) { if (estado.abierta === id) cerrarFicha(true); else abrirFicha(id); return; }
-      if (b.hasAttribute('data-elegir')) {
-        var gajos = b.parentNode.querySelector('.caja-gajos');
-        pulsar(gajos);
-        if (gajos && gajos.firstElementChild) gajos.firstElementChild.focus();
-        return;
-      }
-      var opcion = b.getAttribute('data-opcion');
+      if (b.hasAttribute('data-opciones')) { abrirOpciones(id, b); return; }
       var n = tomarMultiplicador() || 1;
-      if (estado.abierta !== null) cerrarFicha(false);
       var tecla = b.closest('[data-tecla]');
-      agregar(id, opcion ? [parseInt(opcion, 10)] : [], n);
+      agregar(id, [], n);
       var nueva = el.teclas.querySelector('[data-tecla="' + id + '"]');
       pulsar(nueva && nueva.querySelector('.caja-tecla__cuenta'));
       if (tecla && !document.activeElement.closest('[data-tecla]')) {
-        var foco = nueva && nueva.querySelector(opcion && b.classList.contains('caja-gajo') ? '.caja-gajo[data-opcion="' + opcion + '"]' : '.caja-tecla__principal');
+        var foco = nueva && nueva.querySelector('.caja-tecla__principal');
         if (foco && e.detail === 0) foco.focus({ preventScroll: true });
       }
     });
 
     el.teclas.addEventListener('keydown', function (e) {
       var t = e.target;
-      // Radios de la ficha: las cuatro flechas recorren el grupo, como en
-      // un radiogroup nativo.
-      if (t.hasAttribute && t.hasAttribute('data-muestra') && ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].indexOf(e.key) !== -1) {
-        var grupo = Array.prototype.slice.call(t.parentNode.querySelectorAll('[data-muestra]'));
-        var i = grupo.indexOf(t);
-        var adelante = e.key === 'ArrowRight' || e.key === 'ArrowDown';
-        e.preventDefault();
-        elegirMuestra(grupo[(i + (adelante ? 1 : -1) + grupo.length) % grupo.length]);
-        return;
-      }
-      if (e.key === 'Escape' && estado.abierta !== null) { e.preventDefault(); cerrarFicha(true); return; }
-      if (!t.classList || !(t.classList.contains('caja-tecla__principal') || t.classList.contains('caja-gajo'))) return;
-      if (e.altKey && /^[1-4]$/.test(e.key)) {
-        var gajo = t.closest('[data-tecla]').querySelectorAll('.caja-gajo')[parseInt(e.key, 10) - 1];
-        if (gajo) { e.preventDefault(); gajo.click(); }
-        return;
-      }
+      if (!t.classList || !t.classList.contains('caja-tecla__principal')) return;
       if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].indexOf(e.key) !== -1) {
         e.preventDefault();
         moverFoco(t.closest('[data-tecla]'), e.key);
@@ -1424,24 +1881,12 @@
     });
   }
 
-  function elegirMuestra(boton) {
-    var p = estado.porId[ficha.oferta];
-    if (!p) return;
-    var gi = parseInt(boton.getAttribute('data-grupo'), 10);
-    var id = parseInt(boton.getAttribute('data-muestra'), 10);
-    var delGrupo = p.g[gi].o.map(function (o) { return o.id; });
-    ficha.elegidas = ficha.elegidas.filter(function (x) { return delGrupo.indexOf(x) === -1; }).concat([id]);
-    repintarTecla(ficha.oferta);
-    var nuevo = el.teclas.querySelector('[data-muestra="' + id + '"]');
-    if (nuevo) nuevo.focus({ preventScroll: true });
-  }
-
   /**
    * Flechas en la rejilla. Izquierda/derecha siguen el orden (que ya es el
    * visual). Arriba/abajo van por geometría y no por «índice ± columnas»: la
-   * tecla extendida ocupa una fila entera y deja hueco al final de la suya,
-   * y la cuenta caía en la tecla equivocada. offset* y no getBoundingClientRect
-   * para no medir a mitad de un FLIP.
+   * rejilla se adapta al ancho y una tecla de nombre largo puede ser más alta,
+   * así que la cuenta podía caer en la equivocada.
+   * offset* y no getBoundingClientRect para no medir a mitad de un pulso.
    */
   function moverFoco(tecla, direccion) {
     var lista = Array.prototype.slice.call(el.teclas.querySelectorAll('[data-tecla]'));
@@ -1452,9 +1897,7 @@
       destino = lista[i + (direccion === 'ArrowRight' ? 1 : -1)] || null;
     } else {
       var abajo = direccion === 'ArrowDown';
-      // Desde la tecla extendida se sale por su columna de la izquierda,
-      // que es donde está su botón.
-      var x = tecla.classList.contains('is-abierta') ? tecla.offsetLeft + 1 : tecla.offsetLeft + tecla.offsetWidth / 2;
+      var x = tecla.offsetLeft + tecla.offsetWidth / 2;
       var mejor = null;
       lista.forEach(function (t) {
         if (t === tecla) return;
@@ -1528,17 +1971,13 @@
       if (a) {
         var n = parseInt(a.getAttribute('data-atajo'), 10);
         var oferta = parseInt(atajos.dataset.oferta, 10);
-        var opcion = atajos.dataset.opcion;
         cerrarAtajos();
-        agregar(oferta, opcion ? [parseInt(opcion, 10)] : [], n);
+        agregar(oferta, [], n);
         var t = el.teclas.querySelector('[data-tecla="' + oferta + '"]');
         pulsar(t && t.querySelector('.caja-tecla__cuenta'));
         return;
       }
       if (!e.target.closest('.caja-atajos')) cerrarAtajos();
-    }
-    if (estado.abierta !== null && !e.target.closest('[data-tecla="' + estado.abierta + '"]') && el.teclas && el.teclas.contains(e.target) === false && !e.target.closest('.caja-ticket')) {
-      cerrarFicha(false);
     }
   });
 
@@ -1605,6 +2044,8 @@
   // Teclado de toda la pantalla.
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented) return;
+    // La hoja de opciones va encima de todo: es modal y se queda el teclado.
+    if (opciones) { teclaOpciones(e); return; }
     if (hojaAbierta) {
       if (e.key === 'Escape') { e.preventDefault(); if (anulacion) { anulacion = null; cargarTickets(hojaAbierta); } else cerrarHoja(); return; }
       if (anulacion && !estado.permisos.anular && /^[0-9]$/.test(e.key) && !enCampo(e.target)) { e.preventDefault(); anulacion.nip = (anulacion.nip + e.key).slice(0, 4); pintarAnulacion(); return; }
@@ -1616,12 +2057,13 @@
       if (/^[1-4]$/.test(e.key)) { var bt = atajos.querySelectorAll('[data-atajo]')[parseInt(e.key, 10) - 1]; if (bt) { e.preventDefault(); bt.click(); } return; }
       // Es un role=menu: las flechas recorren sus opciones.
       if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(e.key) !== -1) {
-        var opciones = Array.prototype.slice.call(atajos.querySelectorAll('[data-atajo]'));
-        var k = opciones.indexOf(document.activeElement);
-        var sig = e.key === 'Home' ? 0 : e.key === 'End' ? opciones.length - 1 :
-          (k + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length;
+        // `cantidades` y no `opciones`: un var aquí taparía la hoja de opciones.
+        var cantidades = Array.prototype.slice.call(atajos.querySelectorAll('[data-atajo]'));
+        var k = cantidades.indexOf(document.activeElement);
+        var sig = e.key === 'Home' ? 0 : e.key === 'End' ? cantidades.length - 1 :
+          (k + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + cantidades.length) % cantidades.length;
         e.preventDefault();
-        opciones[sig].focus();
+        cantidades[sig].focus();
       }
       return;
     }
@@ -1647,7 +2089,6 @@
     if (e.key === 'Escape') {
       if (estado.multiplicador) { tomarMultiplicador(); return; }
       if (raiz.classList.contains('ticket-abierto')) { cerrarTicketHoja(); return; }
-      if (estado.abierta !== null) { cerrarFicha(true); return; }
       return;
     }
     var ultima = estado.lineas[estado.lineas.length - 1];
@@ -1672,17 +2113,6 @@
 
   compacto.addEventListener && compacto.addEventListener('change', function () { if (!compacto.matches) cerrarTicketHoja(); });
 
-  // Con la tecla extendida, su sitio depende de cuántas columnas hay (va al
-  // final de su fila). Si al girar la tableta o abrir el ticket cambian las
-  // columnas, se recoloca; si no, no se toca nada.
-  var reacomodo = 0;
-  window.addEventListener('resize', function () {
-    if (estado.abierta === null || reacomodo) return;
-    reacomodo = requestAnimationFrame(function () {
-      reacomodo = 0;
-      if (estado.abierta !== null && el.teclas && columnas() !== columnasPintadas) pintarTeclasConFoco();
-    });
-  });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { refrescarVitrina(); actualizarPulso(); } });
 
   // En tablet un toque accidental no debe sacar del turno: el header marca su

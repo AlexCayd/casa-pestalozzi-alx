@@ -59,8 +59,8 @@ o `prompt`. Verificar escritorio, móvil, teclado, solo consulta y errores.
 
 ## DDL, DML y fixtures
 
-El orden de instalación es único: `ddl.sql`, `deploy.sql`,
-`menu-restaurante.sql`, `development.sql` y bootstrap seguro. No crear seeds
+El orden de instalación es único: `ddl.sql`, `deploy.sql` (con el menú
+preservado al final), `development.sql` y bootstrap seguro. No crear seeds
 paralelos con datos iniciales contradictorios ni dependencias privadas.
 
 El menú preservado es información comercial original; los escenarios ficticios

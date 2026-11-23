@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Analíticas diagnósticas de Nivel 1 (ver database/ANALITICAS.md §3).
+ * Analíticas diagnósticas de Nivel 1 (ver docs/modulos/analiticas.md §3).
  * A diferencia de los agregados descriptivos de AdminController::construirAnalytics
  * ("qué pasó"), estas explican POR QUÉ y sugieren QUÉ HACER:
  *
@@ -10,7 +10,7 @@
  *   §3.4 Reglas de asociación — qué se pide junto con qué, corregido por lift.
  *
  * La §3.3 (varianza de inventario) se retiró del panel: queda documentada en
- * ANALITICAS.md como propuesta, sin implementación.
+ * docs/modulos/analiticas.md como propuesta, sin implementación.
  *
  * Todo se calcula al vuelo desde la BD, filtrado por el mismo rango de fechas
  * del dashboard. Cada método degrada a vacío si faltan datos; nunca lanza.

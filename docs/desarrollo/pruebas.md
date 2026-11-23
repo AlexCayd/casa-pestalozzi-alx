@@ -362,7 +362,7 @@ o seguridad bloquea la candidatura a merge; no se etiqueta como mejora futura.
 node scripts/tests/run-reservaciones-notification-docs.cjs valida estructura
 de docs, contratos de transporte y enlaces locales con encabezados de las guías,
 n8n, README y CLAUDE. Para cambios documentales comprobar también PRODUCT, API,
-database/ANALITICAS y classes/Impresion/README: esos archivos quedan fuera de su
+docs/modulos/analiticas y classes/Impresion/README: esos archivos quedan fuera de su
 recorrido automático. Revisar enlaces internos y referencias a rutas retiradas.
 No modificar pruebas para permitir una limpieza incompatible con sus consumidores.
 

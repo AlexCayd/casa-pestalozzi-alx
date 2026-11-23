@@ -9,7 +9,7 @@ La [caja de mostrador](../modulos/caja-panaderia.md) (`/panaderia/caja`) vende
 y cobra sin mesas, descuenta piezas de vitrina, registra horneadas, anula
 cobros del día y da el corte; «Vitrina de la caja» define en Menú las opciones
 y la pieza de cada pan. Finanzas, Análisis de datos y el Asistente IA leen sus
-tickets ([Finanzas](../modulos/finanzas.md), [analíticas](../../database/ANALITICAS.md)).
+tickets ([Finanzas](../modulos/finanzas.md), [analíticas](../modulos/analiticas.md)).
 La producción física sigue pendiente.
 
 - [Catálogo comercial y Menú](../modulos/catalogo-comercial.md).

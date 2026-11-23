@@ -1,6 +1,7 @@
 <?php
 // M3 · Fase 1 (docs/arquitectura.md §16): tipo de venta, reventa, variantes de
-// precio, copa y botella en ml, contenido por pieza y migración del sugeridor.
+// precio, copa y botella en ml, contenido por pieza y sugeridor repetible. El
+// esquema vive sólo en ddl.sql (database/ lleva tres archivos, sin migraciones).
 // Base temporal propia: php scripts/tests/run-tipo-venta.php --host=... --base=... --entorno=development
 require __DIR__.'/soporte-m12.php';
 use Services\Inventory\AdministracionAlmacenes;
@@ -19,17 +20,18 @@ m12Pruebas(static function(mysqli $db,string $root,callable $a){
     };
     $hash=static fn(string $sql)=>hash('sha256',json_encode($db->query($sql)->fetch_all(MYSQLI_ASSOC),JSON_THROW_ON_ERROR));
 
-    // 1. Sugeridor: misma sentencia en PHP, migración y fixtures; los 112 quedan en «sugerido».
-    $m3=file_get_contents($root.'/database/actualizaciones/m3-tipo-venta.sql');$dev=file_get_contents($root.'/database/development.sql');
-    $a(str_contains($m3,TipoVenta::SQL_SUGERIR.';')&&str_contains($dev,TipoVenta::SQL_SUGERIR.';'),'Una sola sentencia de sugerencia en PHP, migración y fixtures');
+    // 1. Sugeridor: misma sentencia en PHP y fixtures; los 112 quedan en «sugerido».
+    $dev=file_get_contents($root.'/database/development.sql');
+    $a(str_contains($dev,TipoVenta::SQL_SUGERIR.';'),'Una sola sentencia de sugerencia en PHP y fixtures');
+    $a(!is_dir($root.'/database/actualizaciones'),'M3 sin migración aparte: el esquema está en ddl.sql');
     $originales="SELECT id,producto_id,precio,categoria_id,area_id,activo,orden FROM ofertas_producto WHERE id<1000 ORDER BY id";
     $recetasOriginales="SELECT r.*,(SELECT COUNT(*) FROM receta_componentes rc WHERE rc.receta_id=r.id) n FROM recetas r WHERE r.oferta_id<1000 ORDER BY r.id";
     $antes=[$hash($originales),$hash($recetasOriginales)];
     $a((int)$db->query("SELECT COUNT(*) FROM ofertas_producto WHERE id<1000 AND tipo_venta_estado='sugerido'")->fetch_row()[0]===112,'Los 112 productos originales quedan en sugerido');
-    Multinegocio\SqlArchivo::ejecutar($db,$root.'/database/actualizaciones/m3-tipo-venta.sql');
-    Multinegocio\SqlArchivo::ejecutar($db,$root.'/database/actualizaciones/m3-tipo-venta.sql');
-    $a([$hash($originales),$hash($recetasOriginales)]===$antes,'Migración repetida no cambia precio, receta ni disponibilidad de los originales');
-    $a((int)$db->query("SELECT COUNT(*) FROM ofertas_producto WHERE id<1000 AND tipo_venta_estado='sugerido'")->fetch_row()[0]===112,'Repetir la migración conserva los 112 en sugerido');
+    $db->query(TipoVenta::SQL_SUGERIR);
+    $db->query(TipoVenta::SQL_SUGERIR);
+    $a([$hash($originales),$hash($recetasOriginales)]===$antes,'Sugeridor repetido no cambia precio, receta ni disponibilidad de los originales');
+    $a((int)$db->query("SELECT COUNT(*) FROM ofertas_producto WHERE id<1000 AND tipo_venta_estado='sugerido'")->fetch_row()[0]===112,'Repetir el sugeridor conserva los 112 en sugerido');
 
     $motor=new Almacenes($db,C::actorId(),C::nivelAuth());
     $admin=new AdministracionAlmacenes($db,C::actorId(),C::nivelAuth());

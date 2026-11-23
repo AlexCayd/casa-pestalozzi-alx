@@ -287,7 +287,7 @@
       html += '<button type="button" class="admin-vitrina__agregar" data-accion="agregar-grupo">' + icono('mas') + '<span>Agregar grupo de opciones</span></button>';
     }
     if (b.grupos.length) {
-      html += '<p class="admin-vitrina__ayuda">Con un grupo de 2 a 4 opciones la tecla de la caja se parte en gajos; con más, crece al tocarla.</p>';
+      html += '<p class="admin-vitrina__ayuda">En la caja, un pan con opciones las ofrece en una hoja al tocar su tecla.</p>';
     }
     html += '</fieldset>';
 

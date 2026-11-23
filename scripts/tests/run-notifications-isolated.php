@@ -82,16 +82,9 @@ try {
     } else {
         executeNotificationSql($db, file_get_contents($root . '/database/ddl.sql'));
     }
+    // deploy.sql trae el menú preservado y sus datos comerciales; ddl.sql, el
+    // contrato A3 que las rutas administrativas y POS validan en cada contexto.
     executeNotificationSql($db, file_get_contents($root . '/database/deploy.sql'));
-    // Las rutas administrativas y POS validan el contrato comercial A3 en cada
-    // contexto. La base aislada debe tener el mismo corte de esquema que una
-    // instalación vigente, incluso cuando el caso probado sea de reservaciones.
-    foreach ([
-        'actualizaciones/a1-datos-comerciales-oferta.sql',
-        'actualizaciones/a3-datos-comerciales-local.sql',
-    ] as $migration) {
-        executeNotificationSql($db, file_get_contents($root . '/database/' . $migration));
-    }
     $browser = ($argv[1] ?? '') === '--browser';
     if ($browser) {
         $log = tempnam(sys_get_temp_dir(), 'cp-notifications-http-');

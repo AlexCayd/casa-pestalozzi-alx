@@ -2,13 +2,15 @@
 declare(strict_types=1);
 function probarMenuM11(mysqli $db,string $root,callable $a):void
 {
-    $a((int)$db->query('SELECT COUNT(*) FROM ofertas_producto WHERE unidad_id=3')->fetch_row()[0]===13,'Trece ofertas propias de Panadería');
-    $a((int)$db->query('SELECT COUNT(*) FROM categorias WHERE unidad_id=3')->fetch_row()[0]===4,'Cuatro categorías locales naturales');
-    $a((int)$db->query('SELECT COUNT(*) FROM recetas WHERE unidad_id=3')->fetch_row()[0]===5,'Receta previa y cuatro estándares M1.2, sin producción por lotes');
+    // DML: 14 panes (hogaza, M1.1 y cuernito de la caja) y 8 bebidas de la
+    // cafetería; run-menu-a4 crea una oferta más de Panadería antes de llegar aquí.
+    $a((int)$db->query('SELECT COUNT(*) FROM ofertas_producto WHERE unidad_id=3')->fetch_row()[0]===23,'Veintitrés ofertas propias de Panadería');
+    $a((int)$db->query('SELECT COUNT(*) FROM categorias WHERE unidad_id=3')->fetch_row()[0]===5,'Cinco categorías locales naturales, con Cafetería');
+    $a((int)$db->query('SELECT COUNT(*) FROM recetas WHERE unidad_id=3')->fetch_row()[0]===13,'Receta previa, cuatro estándares M1.2 y ocho bebidas, sin producción por lotes');
     $a((int)$db->query('SELECT COUNT(*) FROM recetas r JOIN receta_origen_casa c ON c.receta_id=r.id WHERE r.unidad_id=3')->fetch_row()[0]===4,'Cuatro recetas Panadería con origen estándar explícito');
     $pan=Services\Menu\MenuPdf::datosAdministrativos('panaderia','comida');
     $names=[];foreach($pan['categorias'] as $cat)foreach($cat['platillos'] as $p)$names[]=$p->nombre;
-    $a(count($names)===12&&in_array('Rol de canela',$names,true),'PDF contiene doce ofertas disponibles propias');
+    $a(count($names)===22&&in_array('Rol de canela',$names,true)&&in_array('Latte',$names,true),'PDF contiene veintidós ofertas disponibles propias, con la cafetería');
     $a(!in_array('Pan de chocolate',$names,true)&&!in_array('Café con leche',$names,true),'PDF no incluye oferta inactiva ni Restaurante');
     $a($pan['pieza']['archivo']==='menu-panaderia-casa-pestalozzi.pdf','Nombre independiente del PDF');
     foreach(['inexistente','temporada','maridaje'] as $carta){$failed=false;try{Services\Menu\MenuPdf::datosAdministrativos('panaderia',$carta);}catch(Services\Inventory\InventarioError $e){$failed=$e->codigo==='CARTA_INVALIDA';}$a($failed,'Panadería rechaza carta sin documento '.$carta);}

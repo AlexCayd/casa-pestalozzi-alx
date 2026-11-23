@@ -156,9 +156,9 @@ Finanzas comparte una sola fuente de cifras por negocio (`Services\Finance\Finan
 
 ## 9. DDL, DML, fixtures e instalación
 
-El procedimiento soportado para instalar es: `database/ddl.sql` → `database/deploy.sql` → `database/menu-restaurante.sql` → `database/development.sql` (solo development/test; el instalador habilita un guard de sesión para el hash de `admin_demo`) → migraciones A1 y A3 → bootstrap CLI que valida el secreto local y marca la cuenta → compilación de assets. Lo ejecuta `scripts/desarrollo/instalar.php` y se explica en [instalación](desarrollo/instalacion.md). Los tests también verifican la importación SQL directa sobre una base temporal de development/test sin el marcador del instalador; en ese caso el DML de desarrollo activa la cuenta conocida. Nunca usar ese flujo directo fuera de una prueba controlada o una base local nueva. No se importa la base antigua, un respaldo privado ni scripts externos.
+El procedimiento soportado para instalar es: `database/ddl.sql` → `database/deploy.sql` → `database/development.sql` (solo development/test; el instalador habilita un guard de sesión para el hash de `admin_demo`) → bootstrap CLI que valida el secreto local y marca la cuenta → compilación de assets. Lo ejecuta `scripts/desarrollo/instalar.php` y se explica en [instalación](desarrollo/instalacion.md). Los tests también verifican la importación SQL directa sobre una base temporal de development/test sin el marcador del instalador; en ese caso el DML de desarrollo activa la cuenta conocida. Nunca usar ese flujo directo fuera de una prueba controlada o una base local nueva. No se importa la base antigua, un respaldo privado ni scripts externos.
 
-`deploy.sql` contiene datos estructurales y no crea credenciales conocidas. `menu-restaurante.sql` es la fuente canónica del catálogo preservado; `database/menu-integridad.json` verifica correspondencias/hashes y no es un catálogo paralelo. `development.sql` agrega fixtures sintéticas una sola vez y rechaza una segunda carga mediante sus claves/marcador. No es un seed de producción.
+`database/` lleva sólo esos tres archivos, sin migraciones aparte: `ddl.sql` incluye M1.2, M2 y A1/A3 (tabla `oferta_datos_comerciales`, vista `productos_oferta` y marcador A3). `deploy.sql` contiene datos estructurales y no crea credenciales conocidas; su bloque final, entre las marcas `menu-restaurante:inicio` y `menu-restaurante:fin`, es la fuente canónica del catálogo preservado, y lo sigue la fila comercial de cada una de esas ofertas. `scripts/datos/menu-integridad.json` verifica ese bloque, sus correspondencias y hashes (`scripts/datos/verificar-menu.php`) y no es un catálogo paralelo. Toda oferta versionada necesita su fila en `oferta_datos_comerciales` o no aparece en `productos_oferta`; `development.sql` la crea en su último bloque. `development.sql` agrega fixtures sintéticas una sola vez y rechaza una segunda carga mediante sus claves/marcador. No es un seed de producción.
 
 Los fixtures actuales incluyen unidades/usuarios de referencia, almacenes y artículos compartidos, ledger de aperturas, operación de Restaurante, recetas/subrecetas/variantes, reservas con estados, superficies/mesas, KDS, ventas históricas durante 12 meses, pagos divididos, cancelaciones, gastos, feedback, catas, horarios y anuncios sintéticos. Hay una oferta de Panadería de prueba, con existencias independientes. No copiar INSERTs del esquema mononegocio retirado, no almacenar `ingredientes.stock`, no alterar las 112 ofertas preservadas y no insertar saldos que no correspondan a movimientos.
 
@@ -168,7 +168,7 @@ El instalador exige base inexistente y conserva evidencia del destino/propiedad.
 
 ## 10. Interfaz y diseño
 
-Global y Panadería parten de los layouts, sidebar, topbar, encabezados, tablas, filtros, formularios, botones, modales, alertas, iconos y estilos responsive de Restaurante. Preferir componentes parametrizados por ámbito/permisos/acciones frente a interfaces completas duplicadas. El ámbito activo es el estado del panel y se muestra una sola vez, al inicio del header, como selector (decisión del 2 nov 2026: antes iba bajo el logotipo del sidebar y repetido como texto en el header); con un solo ámbito autorizado es una etiqueta fija. El inicio de cada ámbito presenta los módulos autorizados con icono y título, agrupados; los grupos son presentación y no conceden acceso. El servidor vuelve a autorizar cada acción; ocultar un botón no es seguridad.
+Global y Panadería parten de los layouts, sidebar, topbar, encabezados, tablas, filtros, formularios, botones, modales, alertas, iconos y estilos responsive de Restaurante. Preferir componentes parametrizados por ámbito/permisos/acciones frente a interfaces completas duplicadas. El ámbito activo es el estado del panel y se muestra una sola vez, al inicio del header, como selector (decisión del 2 nov 2026: antes iba bajo el logotipo del sidebar y repetido como texto en el header); con un solo ámbito autorizado es una etiqueta fija. El inicio de cada ámbito presenta los módulos autorizados con icono y título, todos con el mismo peso: primero los que la persona visitó, del más reciente al más antiguo, y después los demás por grupo y frecuencia de uso. La última visita se guarda en `usuario_modulo_visitas` (una fila por usuario, unidad y módulo, sobrescrita; `Services\Security\VisitasModulos`), que `Auth` anota al autorizar una página GET del panel con sesión de contraseña; no es bitácora ni concede nada, y si la tabla falta o falla la escritura la página sigue y el inicio cae al orden por frecuencia. Grupos, frecuencia y visitas son presentación y no conceden acceso. El servidor vuelve a autorizar cada acción; ocultar un botón no es seguridad.
 
 No rediseñar Restaurante en el cierre. Editar fuentes de `src/` y compilar con Gulp; no editar bundles generados a mano. La interfaz de Almacenes debe desglosar unidades/almacenes en tablas; no se exigen gráficas avanzadas. Los formularios de Usuarios reflejan los techos de delegación y el mismo servicio compartido.
 
@@ -424,8 +424,8 @@ lectura muestra «8 botellas + 450 ml». La unidad sigue siendo inmutable con
 historial: un vino que ya existe en `pza` con composiciones se sustituye por un
 artículo nuevo en `ml` y el anterior queda como historia.
 
-El sugeridor (`Services\Menu\TipoVenta::sugerir`, migración
-`m3-tipo-venta.sql`) sólo toca ofertas en `sugerido`: propone *reventa* si la
+El sugeridor (`Services\Menu\TipoVenta::sugerir`; la misma sentencia cierra los
+fixtures de `development.sql`) sólo toca ofertas en `sugerido`: propone *reventa* si la
 composición vigente es un solo componente `almacenado` en `pza` con cantidad 1 y
 la oferta no tiene ajustes de variantes sobre artículos; en cualquier otro caso,
 *preparado*. Nunca cambia precio, receta ni disponibilidad.
@@ -498,7 +498,9 @@ resuelve el negocio del faltante y aplica exactamente sus reglas: lo de ese nego
 aplica al confirmar y lo de otro propietario queda en confirmación de su dueño. Los
 demás perfiles de Global no ven ni concilian faltantes.
 
-**Retiro de negativos.** `m4-faltantes.sql`, en este orden: por cada saldo
+**Retiro de negativos.** Una instalación nueva nace sin negativos: `ddl.sql` deja
+`permitir_negativos = 0` con un `CHECK`. La conversión de una base anterior
+(`m4-faltantes.sql`, hoy sólo en el historial de git) hacía, en este orden: por cada saldo
 negativo, un ajuste a 0 con motivo `migracion_faltantes` y un faltante pendiente
 por esa cantidad (`ticket_item_id` nulo, origen `migracion`); después
 `permitir_negativos = 0` en todos los almacenes y un `CHECK` que lo fija. El orden
@@ -540,8 +542,8 @@ agregan en enteros exactos; sólo la variación y el intervalo son de lectura.
 
 **Retiro.** Un proveedor con entradas no se elimina (`PROVEEDOR_CON_HISTORIAL`): se
 desactiva, deja de ofrecerse en las entradas y conserva su historial. Sin entradas se
-elimina junto con sus asignaciones. Migración para bases existentes:
-`database/actualizaciones/m5-proveedores.sql`, aditiva y repetible.
+elimina junto con sus asignaciones. El esquema vive en `ddl.sql`; la migración
+aditiva para bases anteriores (`m5-proveedores.sql`) quedó en el historial de git.
 
 ## 18. M6: alta en un paso y clasificación de artículos
 
@@ -719,7 +721,7 @@ almacenes para cubrir un faltante siguen siendo la regularización existente.
   queda visible en Almacenes. Es una ampliación deliberada de §16, donde asociar al
   guardar orígenes exigía ese permiso.
 
-**Datos.** Columna y FK en `ddl.sql`; `m7-almacen-por-area.sql` las añade de forma
-idempotente a una base existente. Los fixtures no fijan almacenes de área, así que
+**Datos.** Columna y FK sólo en `ddl.sql`, sin migración aparte: una base anterior
+se reinstala. Los fixtures no fijan almacenes de área, así que
 las suites previas conservan su comportamiento salvo la asignación por almacén único.
 Prueba: `scripts/tests/run-almacen-area.php`.

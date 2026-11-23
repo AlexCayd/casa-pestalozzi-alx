@@ -8,6 +8,9 @@ declare(strict_types=1);
  *   php scripts/tests/run-caja-panaderia-db.php
  */
 if (PHP_SAPI !== 'cli') exit(1);
+// La hora del restaurante, como includes/app.php: sin ella el CLI va en UTC y,
+// de 18:00 a 24:00, «hoy» ya es mañana para la anulación del día.
+date_default_timezone_set('America/Mexico_City');
 $root = dirname(__DIR__, 2);
 require $root . '/vendor/autoload.php';
 require $root . '/scripts/multinegocio/SqlArchivo.php';
@@ -50,14 +53,10 @@ try {
     $db->select_db($name);
     $db->query('CREATE TABLE _cp_multinegocio_owner(token CHAR(64) PRIMARY KEY)');
     $db->execute_query('INSERT INTO _cp_multinegocio_owner VALUES (?)', [$token]);
-    foreach (['ddl', 'deploy', 'menu-restaurante', 'development'] as $file) SqlArchivo::ejecutar($db, $root . '/database/' . $file . '.sql');
-    SqlArchivo::ejecutar($db, $root . '/database/actualizaciones/a1-datos-comerciales-oferta.sql');
-    $db->query('SET @cp_a3_preservar_locales=1');
-    try {
-        SqlArchivo::ejecutar($db, $root . '/database/actualizaciones/a3-datos-comerciales-local.sql');
-    } finally {
-        $db->query('SET @cp_a3_preservar_locales=NULL');
-    }
+    // Los mismos archivos que el instalador (Services\Development\Instalacion).
+    // ddl.sql ya trae el marcador A3, sin el cual el menú multinegocio —y con
+    // él la caja— se niega a operar.
+    foreach (['ddl', 'deploy', 'development'] as $file) SqlArchivo::ejecutar($db, $root . '/database/' . $file . '.sql');
     ActiveRecord::setDB($db);
     if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 
@@ -102,6 +101,47 @@ try {
     $assert(isset($porId[1213]) && count($porId[1213]['g']) === 2 && !isset($porId[1212]), 'Carta: cuernito con dos grupos, sin ofertas inactivas');
     $assert(!array_filter($estado['catalogo']['productos'], static fn($p) => $p['id'] < 1000 || in_array($p['id'], [1401, 1402], true)), 'Carta sin ofertas de Restaurante');
     $assert($porId[1202]['pz'] === '1007:1302' && $porId[1202]['g'][0]['o'][1]['pz'] === '1007:1303', 'Pieza base y pieza de la opción');
+
+    // ── Color de las familias ──────────────────────────────────
+    // Sin color elegido, el de su lugar entre las familias de la caja,
+    // repartiendo la paleta en orden; con uno elegido, ése, sin mover a las
+    // demás. Un valor fuera del ENUM lo rechaza la base (modo estricto).
+    $paleta = array_keys(\Model\CategoriasMenu::COLORES);
+    $colores = array_column($estado['catalogo']['categorias'], 'color', 'id');
+    $assert(count($colores) >= 2 && array_values($colores) === array_map(static fn(int $i): string => $paleta[$i % count($paleta)], array_keys(array_values($colores))), 'Familias en automático por su orden: ' . json_encode($colores));
+    $primera = (int)array_key_first($colores);
+    $db->execute_query("UPDATE categorias SET color='verde' WHERE id=? AND unidad_id=3", [$primera]);
+    $colores2 = array_column(CajaMostrador::estado()['catalogo']['categorias'], 'color', 'id');
+    $assert($colores2[$primera] === 'verde' && array_slice($colores2, 1, null, true) === array_slice($colores, 1, null, true), 'El color elegido manda y no mueve a las demás');
+    $assert($falla(static fn() => $db->execute_query("UPDATE categorias SET color='morado' WHERE id=? AND unidad_id=3", [$primera])), 'Un color fuera de la paleta no se guarda');
+    $db->execute_query('UPDATE categorias SET color=NULL WHERE id=? AND unidad_id=3', [$primera]);
+
+    // El color se elige en el formulario de categoría del Menú de Panadería:
+    // el servicio lo crea, lo cambia, lo conserva cuando el POST no lo trae
+    // (el interruptor de visibilidad del listado) y vuelve a automático.
+    $editorMenu = FixtureAutorizacion3B::usuario($db, 'menu_pan', ['panaderia' => []]);
+    FixtureAutorizacion3B::permiso($db, $editorMenu['id'], 'panaderia', 'menu', 'editar');
+    $como($editorMenu, 'contrasena');
+    $_SERVER['PATH_INFO'] = '/admin/panaderia/menu/categorias/editar';
+    $colorDe = static fn(int $id) => $uno('SELECT color FROM categorias WHERE id=? AND unidad_id=3', [$id]);
+    $nueva = new \Model\CategoriasMenu();
+    $nueva->nombre = 'QA color ' . bin2hex(random_bytes(3));
+    $nueva->carta = 'comida';
+    $nueva->color = 'ambar';
+    $r = \Services\Menu\CategoriaMenuService::crear($nueva);
+    $assert(!empty($r['ok']) && $colorDe((int)$nueva->id) === 'ambar', 'Categoría nueva con color: ' . json_encode($r['codigo'] ?? null));
+    $cat = \Model\CategoriasMenu::find((int)$nueva->id);
+    $cat->color = \Model\CategoriasMenu::normalizarColor('azul');
+    $assert(!empty(\Services\Menu\CategoriaMenuService::actualizar($cat)['ok']) && $colorDe((int)$nueva->id) === 'azul', 'Cambiar el color');
+    $cat = \Model\CategoriasMenu::find((int)$nueva->id);
+    $cat->sincronizar(['nombre' => $cat->nombre, 'carta' => 'comida']);
+    $cat->activo = 0;
+    $assert(!empty(\Services\Menu\CategoriaMenuService::actualizar($cat)['ok']) && $colorDe((int)$nueva->id) === 'azul', 'Ocultarla conserva su color');
+    $cat->color = \Model\CategoriasMenu::normalizarColor('morado');
+    $assert(!empty(\Services\Menu\CategoriaMenuService::actualizar($cat)['ok']) && $colorDe((int)$nueva->id) === null, 'Un color desconocido vuelve a automático');
+    $assert(!empty(\Services\Menu\CategoriaMenuService::eliminar((int)$nueva->id)['ok']), 'Limpieza de la categoría de prueba');
+    unset($_SERVER['PATH_INFO']);
+    $como($cajera);
 
     // ── Venta ──────────────────────────────────────────────────
     $tickets0 = (int)$uno('SELECT COUNT(*) FROM tickets WHERE unidad_id=3');
@@ -209,7 +249,8 @@ try {
     $menuVer = FixtureAutorizacion3B::usuario($db, 'menu_ver', ['panaderia' => ['permisos' => ['menu' => 'ver']]]);
     $como($menuPan, 'contrasena');
     $vista = VitrinaCaja::vista();
-    $assert($vista['puedeEditar'] === true && count($vista['productos']) === 14 && !array_filter($vista['piezas'], static fn($p) => $p['almacen_id'] !== 1003 && $p['almacen_id'] !== 1007), 'Vista de vitrina: panes y piezas sólo de Panadería');
+    // 14 panes y 8 bebidas de la cafetería; Barra de café (1501) es de Panadería.
+    $assert($vista['puedeEditar'] === true && count($vista['productos']) === 22 && !array_filter($vista['piezas'], static fn($p) => !in_array($p['almacen_id'], [1003, 1007, 1501], true)), 'Vista de vitrina: panes y piezas sólo de Panadería');
     $tam = [['nombre' => 'Tamaño', 'opciones' => [
         ['id' => 0, 'nombre' => 'Entera', 'precio_delta' => 0, 'predeterminada' => true, 'pieza' => null],
         ['id' => 0, 'nombre' => 'Media', 'precio_delta' => -20, 'predeterminada' => false, 'pieza' => ['almacen_id' => 1007, 'articulo_id' => 1307, 'cantidad' => '0.5']],

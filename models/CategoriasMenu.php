@@ -52,11 +52,27 @@ class CategoriasMenu extends ActiveRecord {
     /** Las cartas que se imprimen: las que tienen PDF (Services\Menu\MenuPdf). */
     public const CARTAS_IMPRESAS = [self::CARTA_COMIDA, self::CARTA_MARIDAJE];
 
+    /**
+     * Colores que puede llevar una familia en la caja de Panadería, en el
+     * orden en que se reparten cuando la categoría no tiene uno propio. Cada
+     * clave es un token del panel (--admin-c-<clave>) y un valor del ENUM
+     * `categorias.color`; la caja pinta sus rellenos con $familias de
+     * app-caja.scss. Agregar uno es tocar las tres listas.
+     */
+    public const COLORES = [
+        'rojo'  => 'Rojo',
+        'azul'  => 'Azul',
+        'ambar' => 'Amarillo',
+        'verde' => 'Verde',
+    ];
+
     public $id;
     public $nombre;
     public $carta = self::CARTA_COMIDA;
     public $img;
     public $activo = 1;
+    /** null = automático: la caja le da el color que le toca por su orden. */
+    public $color = null;
 
     /**
      * Categorías en el mismo orden en que las ve el comensal.
@@ -114,6 +130,15 @@ class CategoriasMenu extends ActiveRecord {
         return isset(self::CARTAS[$valor]) ? $valor : self::CARTA_COMIDA;
     }
 
+    /**
+     * Un color de COLORES o null (automático). Lo desconocido vuelve a
+     * automático: MySQL guardaría '' en el ENUM y la caja pintaría la familia
+     * en neutro sin decir por qué.
+     */
+    public static function normalizarColor($valor): ?string {
+        return is_string($valor) && isset(self::COLORES[$valor]) ? $valor : null;
+    }
+
     // Funcion para validaciones de categorias
     public function validar() {
         static::$alertas = [];
@@ -139,7 +164,7 @@ class CategoriasMenu extends ActiveRecord {
 class CategoriasMenuMultinegocio extends CategoriasMenu
 {
     protected static $tabla = 'categorias';
-    protected static $columnasDB = ['id', 'nombre', 'carta', 'img', 'activo', 'orden'];
+    protected static $columnasDB = ['id', 'nombre', 'carta', 'img', 'activo', 'orden', 'color'];
 
 public $id;
     public $unidad_id;
@@ -148,6 +173,7 @@ public $id;
     public $img;
     public $activo = 1;
     public $orden = 0;
+    public $color = null;
 
     public static function ordenadas(?string $carta = null): array
     {

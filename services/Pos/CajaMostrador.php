@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Services\Pos;
 
 use Model\ActiveRecord;
+use Model\CategoriasMenu;
 use Model\Usuario;
 use Services\Inventory\Almacenes;
 use Services\Inventory\InventarioError;
@@ -418,7 +419,7 @@ final class CajaMostrador
     private static function catalogo(\mysqli $db, int $unidad): array
     {
         $filas = self::sql($db,
-            "SELECT o.id oferta_id,o.precio,c.id categoria_id,c.nombre categoria,p.nombre,p.descripcion,p.img,
+            "SELECT o.id oferta_id,o.precio,c.id categoria_id,c.nombre categoria,c.color categoria_color,p.nombre,p.descripcion,p.img,
                     vp.almacen_id,vp.articulo_id,vp.cantidad
                FROM ofertas_producto o JOIN productos_oferta p ON p.oferta_id=o.id
                JOIN categorias c ON c.id=o.categoria_id AND c.unidad_id=o.unidad_id
@@ -436,11 +437,13 @@ final class CajaMostrador
         $productos = [];
         foreach ($filas as $f) {
             $cat = (int)$f['categoria_id'];
-            $categorias[$cat] ??= ['id' => $cat, 'nombre' => (string)$f['categoria']];
+            $categorias[$cat] ??= ['id' => $cat, 'nombre' => (string)$f['categoria'], 'color' => CategoriasMenu::normalizarColor($f['categoria_color'])];
             $grupos = [];
             foreach ($variantes[(int)$f['oferta_id']] ?? [] as $g) {
                 $grupos[] = ['n' => (string)$g['n'], 'req' => (bool)$g['req'], 'o' => array_map(static fn(array $o): array => [
                     'id' => (int)$o['id'], 'n' => (string)$o['n'], 'd' => number_format((float)$o['d'], 2, '.', ''), 'def' => (bool)$o['def'],
+                    // El icono op-* ya resuelto: la hoja de opciones por pasos lo pinta como el POS.
+                    'i' => $o['i'] ?? null,
                     'pz' => $piezasVariante[(int)$o['id']]['pz'] ?? null, 'q' => $piezasVariante[(int)$o['id']]['q'] ?? null,
                 ], $g['o'])];
             }
@@ -456,7 +459,22 @@ final class CajaMostrador
                 'g' => $grupos,
             ];
         }
-        return ['categorias' => array_values($categorias), 'productos' => $productos];
+        return ['categorias' => self::colorearFamilias(array_values($categorias)), 'productos' => $productos];
+    }
+
+    /**
+     * El color de cada familia: el que le eligieron en el Menú o, si no tiene
+     * (automático), el que le toca por su lugar entre las que la caja enseña,
+     * repartiendo CategoriasMenu::COLORES en orden. Por posición y no por id:
+     * así, sin colores elegidos, dos familias vecinas nunca comparten color.
+     */
+    private static function colorearFamilias(array $categorias): array
+    {
+        $paleta = array_keys(CategoriasMenu::COLORES);
+        foreach ($categorias as $i => $c) {
+            $categorias[$i]['color'] = $c['color'] ?? $paleta[$i % count($paleta)];
+        }
+        return $categorias;
     }
 
     /** @param list<string>|null $claves «almacen:articulo»; null = toda la vitrina */

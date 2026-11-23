@@ -317,7 +317,7 @@ tickets abiertos con `FOR UPDATE`), no el cliente.
 
 **Los comensales de barra no cuentan en capacidad ni ocupación** (el chip N/44,
 la disponibilidad pública). Sí cuentan en ventas y en «Comensales atendidos». El
-RevPASH es sólo del salón: ver `database/ANALITICAS.md`.
+RevPASH es sólo del salón: ver [analíticas](../modulos/analiticas.md).
 
 ### Qué no hace el frontend
 

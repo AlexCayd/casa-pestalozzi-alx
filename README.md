@@ -22,7 +22,7 @@ registra horneadas y permite la anulación del día. La producción y el caterin
 continúan en el [backlog](docs/backlog.md).
 Finanzas y Análisis incluyen vistas locales y comparativos Global de solo lectura.
 
-El menú original se reconstruye desde `database/menu-restaurante.sql` y sus
+El menú original se reconstruye desde el bloque final de `database/deploy.sql` y sus
 archivos versionados; no requiere un respaldo o paquete privado. La cuenta
 `admin_demo` se instala con hash bcrypt de desarrollo. El procedimiento CLI
 valida el secreto local y marca la identidad; la importación SQL directa sin

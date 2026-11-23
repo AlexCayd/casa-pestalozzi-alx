@@ -4178,6 +4178,25 @@ input:disabled + .admin-switch__track, input:disabled ~ .admin-switch__label {
     transform: translateY(14px) scale(0.985);
   }
 }
+.admin-body .admin-menu__flash.is-saliendo,
+.admin-body .admin-menu__alert.is-saliendo {
+  max-height: 0 !important;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: opacity 0.3s var(--admin-ease-out), max-height 0.4s var(--admin-ease-out) 0.15s, margin 0.4s var(--admin-ease-out) 0.15s, padding 0.4s var(--admin-ease-out) 0.15s, border-width 0.4s var(--admin-ease-out) 0.15s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-body .admin-menu__flash.is-saliendo,
+  .admin-body .admin-menu__alert.is-saliendo {
+    transition: none;
+  }
+}
 /*
  * Diálogo de confirmación de la casa. Lo comparten los CUATRO bundles: la
  * landing, el panel, el piso y la operación de reservaciones.
@@ -13036,33 +13055,25 @@ input:disabled + .admin-switch__track, input:disabled ~ .admin-switch__label {
   }
   .mmodal-panels {
     display: grid;
-    grid-template-columns: var(--pos-c1, 1.1fr) var(--pos-c2, 1fr) var(--pos-c3, 0.9fr) var(--pos-c4, 0.8fr);
+    grid-template-columns: var(--pos-c1, 1.35fr) var(--pos-c2, 1fr) var(--pos-c3, 0.95fr);
     gap: 1rem;
     height: clamp(380px, 78vh - 110px, 580px);
   }
   .mmodal-panels[data-layout=menu] {
-    --pos-c1: 1.9fr;
+    --pos-c1: 2.1fr;
     --pos-c2: 1fr;
-    --pos-c3: .8fr;
-    --pos-c4: .8fr;
+    --pos-c3: .9fr;
   }
   .mmodal-panels[data-layout=compact] {
     --pos-c1: 1fr;
     --pos-c2: 1fr;
     --pos-c3: 1fr;
-    --pos-c4: 1fr;
   }
   /*
    * Preferencias del mesero (ver getPosPrefs en punto-de-venta.js).
    * Todas se resuelven aquí: el JS solo escribe atributos data- sobre
    * .mmodal-panels, nunca vuelve a renderizar por un cambio de ajuste.
    */
-  .mmodal-panels[data-ocultos~=sugerencias] > #mmodal-panel-sugerencias {
-    display: none !important;
-  }
-  .mmodal-panels[data-ocultos~=sugerencias] {
-    grid-template-columns: var(--pos-c1, 1.1fr) var(--pos-c2, 1fr) var(--pos-c3, 0.9fr);
-  }
   .mmodal-panels[data-densidad=compacta] {
     --pos-fila-pad: .34rem .5rem;
     --pos-fila-gap: .28rem;

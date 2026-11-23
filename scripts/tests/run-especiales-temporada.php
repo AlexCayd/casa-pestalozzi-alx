@@ -43,9 +43,13 @@ $assert(!in_array(CategoriasMenu::CARTA_TEMPORADA, CategoriasMenu::CARTAS_IMPRES
 $assert(CategoriasMenu::normalizarCarta('temporada') === 'temporada', 'normalizarCarta() admite temporada.');
 
 // 2 · La política conserva el menú importado: deploy no crea otra categoría de muestra.
+// Las categorías sólo pueden venir del bloque del menú preservado, al final de
+// deploy.sql entre sus dos marcas; el resto del archivo no las siembra.
 $deploy = $leer('database/deploy.sql');
+$fueraDelMenu = preg_replace('/-- menu-restaurante:inicio.*?-- menu-restaurante:fin/s', '', $deploy, -1, $bloquesMenu);
 $assert(
-    !preg_match('/INSERT\s+INTO\s+categorias\b/i', $deploy)
+    $bloquesMenu === 1
+        && !preg_match('/INSERT\s+INTO\s+categorias\b/i', $fueraDelMenu)
         && preg_match("/\(2,'temporada','Temporada',3,1\)/", $deploy) === 1,
     'deploy.sql siembra la carta de temporada y deja las categorías al menú importado.'
 );

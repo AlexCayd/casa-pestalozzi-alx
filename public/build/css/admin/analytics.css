@@ -461,7 +461,7 @@
 }
 
 /*
- * Analíticas diagnósticas de Nivel 1 (ANALITICAS.md §3).
+ * Analíticas diagnósticas de Nivel 1 (docs/modulos/analiticas.md §3).
  * Reutiliza .admin-panel / .admin-table / .admin-chart-card del panel; aquí
  * solo se define el layout propio y los colores de clase/afinidad/merma.
  */

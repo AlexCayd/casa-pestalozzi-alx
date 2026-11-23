@@ -1,6 +1,6 @@
 # Analíticas
 
-Referencia técnica subordinada al [contrato rector](../docs/arquitectura.md).
+Referencia técnica subordinada al [contrato rector](../arquitectura.md).
 Implementación: Services\Analytics\AnalisisNegocio (tablero descriptivo por
 negocio), Services\Analytics\Analiticas (diagnósticas), AnalisisConsolidado
 (Global), AdminController::analytics y views/admin/analytics.php /
@@ -37,8 +37,8 @@ analytics-global.php. No aplicar DDL ni seeds desde esta guía.
 
 ## Datos y alcance
 
-La instalación sigue [la guía única](../docs/desarrollo/instalacion.md): ddl.sql,
-deploy.sql, menu-restaurante.sql y development.sql solo en desarrollo/pruebas.
+La instalación sigue [la guía única](../desarrollo/instalacion.md): ddl.sql,
+deploy.sql (con el menú preservado) y development.sql solo en desarrollo/pruebas.
 Las fixtures no deben contaminar informes reales. El menú preservado mantiene
 112 productos/ofertas; el desarrollo añade ofertas sintéticas independientes.
 Hay 365 tickets analíticos/803 líneas y una semana RevPASH de 26 tickets sobre
@@ -57,7 +57,7 @@ El panel descriptivo muestra ventas, propinas, ticket promedio, comensales,
 unidades, categorías, pagos, reservas y tickets por periodo. Finanzas conserva
 tratamiento explícito de costos desconocidos y evita sumar de nuevo ventas
 ya calculadas desde tickets. El Asistente usa 12 intenciones locales;
-[configuración](../docs/config.md#asistente-ia) detalla alcance y límites.
+[configuración](../config.md#asistente-ia) detalla alcance y límites.
 
 ## Ingeniería de menú
 
@@ -219,10 +219,10 @@ comerciales. Esta gráfica no es una intención implementada del Asistente.
 
 No hay historial de capacidad física: cambiar mesas puede reescalar RevPASH
 pasado. Tampoco hay timestamps de transición KDS ni identidad de walk-in para
-recurrencia; requisitos y deuda vigentes en [backlog](../docs/backlog.md).
+recurrencia; requisitos y deuda vigentes en [backlog](../backlog.md).
 El esquema ya tiene identidad de oferta/producto y claves por unidad en líneas,
 feedback y movimientos: no reinstalar las propuestas SQL mononegocio antiguas.
 
 Ejecutar suites PHP/JS y run-venta-por-hora.php/run-consultas-por-hora.php según
-[pruebas](../docs/desarrollo/pruebas.md). No presentar una fixture ni un resultado
+[pruebas](../desarrollo/pruebas.md). No presentar una fixture ni un resultado
 local como certificación de proveedor externo o consolidado Global.

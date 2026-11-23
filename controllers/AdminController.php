@@ -124,7 +124,7 @@ class AdminController
         }
         $analytics = self::construirAnalytics($rango);
 
-        // Analíticas diagnósticas de Nivel 1 (ANALITICAS.md §3): ingeniería de
+        // Analíticas diagnósticas de Nivel 1 (docs/modulos/analiticas.md §3): ingeniería de
         // menú, RevPASH (en Panadería, el mapa de calor de venta) y reglas de
         // asociación.
         $analytics['nivel1'] = Analiticas::nivel1($rango['start'], $rango['end']);

@@ -123,10 +123,18 @@ El servidor, sesiones y base temporal se limpian al terminar. M1.2 no se inicia.
 ## Componentes M1.1
 
 Los inicios de Global, Restaurante y Panadería comparten `contextos/inicio.php` y
-`contextos/_modulos.php`: el ámbito como titular, grupos con rótulo mono, cuenta y
-filete (`InicioAdministrativo::GRUPOS`; Global no se agrupa) y teselas con icono y
-título, sin descripción; el primer grupo con módulos en teselas grandes con icono
-relleno, el resto compactas. La biblioteca PDF conserva `contextos/_accesos.php`.
+`contextos/_modulos.php`: el ámbito como titular (60 px como máximo, para que los
+módulos del día queden en la primera pantalla) y teselas con icono relleno y
+título, sin descripción, **todas iguales** (decisión de nov 2026: el tamaño ya no
+marca jerarquía). La jerarquía es el orden, y es personal (`ordenar()`): primero
+lo que la persona visitó, del más reciente al más antiguo (`VisitasModulos`), y
+después Restaurante y Panadería en una sola rejilla continua, por grupo
+(`InicioAdministrativo::GRUPOS`, de lo diario a lo ocasional) y dentro por
+frecuencia (`FRECUENCIA`, `porFrecuencia()`), con el grupo
+como etiqueta mono en cada tesela (bajo el título en teléfono); Global conserva sus
+bloques (Negocios, Administración, Menús), cada uno ordenado igual. Rejilla
+`auto-fill` de 208 px, dos columnas en teléfono. La biblioteca PDF conserva
+`contextos/_accesos.php`.
 El inicio Restaurante mantiene el dashboard en Analíticas.
 Se proyectan únicamente módulos operativos;
 transferencias enlaza al espacio de Almacenes. El catálogo Global utiliza tabla
@@ -580,9 +588,31 @@ Asistente estructurado: [configuración](../config.md#asistente-ia).
 Caja de Panadería: mismo shell, header y tema oscuro del piso; hoja propia
 `caja.css` cargada después de `operation.css` y todo bajo `.caja-page` para
 ganar a `.admin-body button/h2/input` (los campos repiten la cadena `:not()` de
-`_forms.scss`). Sin colores nuevos: la caja se distingue por la tecla partida
-en gajos, el filete de vitrina y la tecla que crece ocupando su fila. Íconos
-del catálogo PHP vía `<template data-caja-icono>`. Detalle de comportamiento en
+`_forms.scss`). Color por familias (decisión del usuario, nov 2026: «rojo,
+azul, amarillo y verde, los mismos del panel»): caja.js pone `data-fam` =
+nombre del color (`rojo`, `azul`, `ambar`, `verde`), que resuelve el servidor:
+el elegido en el formulario de categoría de Panadería (`categorias.color`) o,
+en automático, el de su posición en la carta repartiendo esa lista en orden
+(la quinta categoría repite el rojo). Los nombres viven en el ENUM, en
+`CategoriasMenu::COLORES` y en `$familias` de `app-caja.scss`; la muestra del
+formulario (`menu.scss`) repite los rellenos. Son los rellenos del POS en sólido: rojo puro, azul 78 % y verde 75 %
+con tinta, con papel encima (4.6, 5.0 y 4.7:1), y ámbar puro también con
+papel: el usuario pidió texto blanco en todas las teclas, aunque sobre el
+amarillo mida 1.8:1 (el foco de las teclas es un anillo bicolor, papel y
+tinta, para verse también ahí). Chip, tecla y punto de la línea del ticket hablan el mismo color; el
+chip elegido va en papel con aro de su familia. Los chips nunca se recortan:
+si no caben, bajan de renglón. «Pocas piezas» es una pastilla de tinta con la
+cifra en ámbar (visible sobre las cuatro familias); «Agotado», la tecla en
+gris sólido. Encabezado: Horneada verde, Tickets azul y Corte rojo, sólidos
+con texto blanco (bajo 960 px, sólo icono). Cobro: Efectivo ámbar y Tarjeta
+en el azul de la familia, los dos con texto blanco; se encienden con la primera pieza
+(gris apagado sin venta) junto a la losa del total en papel. Todo sólido, con
+tokens `--caja-*` espejo de `--pos-solido-*` y tintas medidas. Todo pan con
+opciones (uno o varios grupos; sin gajos desde nov 2026) abre la hoja por pasos del POS de
+Restaurante (`.mmodal-opts`, `_variantes.scss`, ya en `operation.css`):
+`app-caja.scss` sólo declara sus `--pos-solido-*` en `.caja-page` (el ámbar
+con papel) y la fija sobre el `<body>`. Íconos del catálogo PHP vía
+`<template data-caja-icono>`, incluidos los `op-*` de las opciones. Detalle de comportamiento en
 [caja](../modulos/caja-panaderia.md#pantalla).
 
 ## Landing, feedback y medios
@@ -620,6 +650,12 @@ del catálogo PHP vía `<template data-caja-icono>`. Detalle de comportamiento e
 - Lightbox con foco, teclado, zoom y gestos, View Transitions con fallback.
   Morfar caja de recorte, no imagen escalada; nombres únicos/pasajeros. currentSrc
   al abrir, original después sin mover caja; cerrar/cambiar resetea zoom.
+  Rejilla de tres filas: contador · pie · cerrar arriba; flechas a los lados de
+  la foto (abajo, junto al pie, en teléfono); la foto mide contra su celda con
+  `cqw/cqh` y ocupa todo el alto libre. Sin botones de zoom (nov 2026): clic
+  acerca en el punto y la foto sigue al ratón como lupa (x = p·(1 − s)), otro
+  clic aleja; ampliada, un clic fuera de la foto también aleja (no cierra);
+  rueda gradúa; táctil, pellizco/arrastre/doble toque; teclado + − 0.
 
 ## Movimiento, scroll y gráficas
 

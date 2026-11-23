@@ -27,14 +27,13 @@ de aplicación y la misma vista reemplazada; el instalador crea temporalmente
 `deploy.sql` siembra estructura y marcadores `multinegocio-3a-v1`/`3b-v1`;
 `esquema_versiones` registra las versiones, no demuestra por sí sola integridad.
 
-Las migraciones versionadas son `m2-articulos.sql` (artículos, elaboraciones y
-triggers),
-`a1-datos-comerciales-oferta.sql` (datos locales) y
-`a3-datos-comerciales-local.sql` (validación y vista). Sus instrucciones y
-marcadores se consultan en los archivos. Los bloques históricos M1/M1.2 están
-en el DDL, no en archivos de migración separados. El orden de actualización y
-preflight se describe en
-[instalación](desarrollo/instalacion.md#actualización-comercial-a1a3).
+No hay migraciones versionadas aparte: `database/` lleva sólo `ddl.sql`,
+`deploy.sql` y `development.sql`. M1/M1.2, M2 (artículos y
+triggers), A1/A3 (datos locales, validación y vista) y M3–M5 (tipo de venta,
+faltantes y proveedores) viven en el DDL con sus marcadores. Las migraciones
+retiradas (`m2-articulos.sql`, `a1-…`, `a3-…`, `m3-…`, `m4-…`, `m5-…`) quedan
+en el historial de git; cómo tratar una base anterior se describe en
+[instalación](desarrollo/instalacion.md#bases-anteriores-a-m2-a1a3-o-m3m5).
 
 ## Matriz de dependencias
 

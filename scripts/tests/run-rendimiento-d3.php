@@ -30,11 +30,11 @@ try {
     $db->select_db($name);
     $db->query('CREATE TABLE _cp_multinegocio_owner(token CHAR(64) PRIMARY KEY)');
     $db->execute_query('INSERT INTO _cp_multinegocio_owner VALUES (?)', [$owner]);
-    foreach (['database/ddl.sql', 'database/deploy.sql', 'database/menu-restaurante.sql', 'database/development.sql', 'database/actualizaciones/a1-datos-comerciales-oferta.sql'] as $file) {
+    // Los mismos tres archivos que el instalador: el menú va al final de
+    // deploy.sql y A1/A3 viven en ddl.sql.
+    foreach (['database/ddl.sql', 'database/deploy.sql', 'database/development.sql'] as $file) {
         Multinegocio\SqlArchivo::ejecutar($db, $root . '/' . $file);
     }
-    $db->query('SET @cp_a3_preservar_locales=1');
-    Multinegocio\SqlArchivo::ejecutar($db, $root . '/database/actualizaciones/a3-datos-comerciales-local.sql');
     $counts = [];
     foreach (['tickets', 'ticket_items', 'ofertas_producto'] as $table) $counts[$table] = (int)$db->query('SELECT COUNT(*) FROM ' . $table)->fetch_row()[0];
     require $root . '/scripts/tests/fixture-3b.php';

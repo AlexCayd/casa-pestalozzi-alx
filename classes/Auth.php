@@ -576,6 +576,13 @@ class Auth {
             && array_diff($ruta['modulos'],\Services\Security\ContextoNegocio::modulosHabilitados($ctx))===[];
         $soporte=$ctx==='restaurante' && $url==='/admin/api/reportes' && ($_SERVER['REQUEST_METHOD']??'GET')==='POST';
         if (!$usuarios && !$navegacion && !$adaptado && !$soporte) self::negarDirecto(503,'MODULO_PENDIENTE','Este módulo espera su adaptación al esquema multinegocio.');
+        // Autorizada la página, se anota como la última visita de esta persona
+        // a ese módulo: el inicio la pondrá primero. Sólo páginas (GET, sin
+        // /api/) y sesión de panel, que es quien ve el inicio; no decide nada.
+        if (($_SERVER['REQUEST_METHOD']??'GET')==='GET' && !str_contains($url,'/api/') && ($_SESSION['auth_nivel']??'')==='contrasena') {
+            $modulo=\Services\Security\VisitasModulos::moduloDe($ctx,$url,$_GET,$ruta['modulos']??[]);
+            if ($modulo!==null) \Services\Security\VisitasModulos::registrar((int)$p['id'],(int)($p['ambitos'][$ctx]['id']??0),$modulo);
+        }
     }
 
     private static function negarDirecto(int $status,string $codigo,string $mensaje): never {

@@ -6,42 +6,61 @@
 // negro: la foto manda) con [data-tono="verde"] para textos y acento, y lleva
 // la misma fibra de mantel que las secciones, para que ampliar una imagen se
 // sienta parte de la página y no un visor pegado encima.
+//
+// La foto es la protagonista: el visor es una rejilla de tres filas y la del
+// medio, que es la de la foto, se lleva todo el alto que dejan las otras dos.
+//   arriba   contador · pie (categoría y nombre) · cerrar
+//   medio    anterior · FOTO · siguiente
+//   abajo    la pista de teclado
+// Antes la foto se topaba en el 70 % del alto y 920 px de ancho, con el pie y
+// una barra de lupas robándole sitio; la barra se retiró (el acercamiento es
+// la foto misma, ver lightbox.js) y el pie subió a la fila de arriba.
 .lightbox {
   position: fixed;
   inset: 0;
   z-index: 9000;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "contador pie cerrar"
+    "anterior escena siguiente"
+    "pista pista pista";
+  align-items: center;
+  column-gap: clamp(0.75rem, 2vw, 1.75rem);
+  row-gap: clamp(0.5rem, 1.4vw, 1rem);
+  padding: clamp(0.75rem, 2vw, 1.5rem);
   background: color-mix(in srgb, var(--verde-ink) 97%, transparent);
   backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  // La sombra de la foto, en negro como en los otros fondos hondos (tono foto,
+  // modo oscuro). [data-tono="verde"] no la redeclara y heredaba la de :root,
+  // que es casi --verde-ink: bajo la foto se pintaba el mismo color del fondo
+  // (medido: 0.071 contra 0.075 de canal) y la sombra no existía.
+  --sombra: black;
   opacity: 0;
   pointer-events: none;
-  // Cerrado no basta con la opacidad: sus tres botones seguían en el recorrido
-  // de teclado, invisibles. `visibility` espera a que acabe el fundido al
-  // cerrar y cambia en el acto al abrir (mismo patrón que el menú).
+  // Cerrado no basta con la opacidad: sus botones seguían en el recorrido de
+  // teclado, invisibles. `visibility` espera a que acabe el fundido al cerrar
+  // y cambia en el acto al abrir (mismo patrón que el menú).
   visibility: hidden;
   transition: opacity 0.4s, visibility 0s linear 0.4s;
-  padding: clamp(1rem, 4vw, 3rem);
-  // Arriba, el alto de la barra (contador, acercamiento y cerrar) más un
-  // respiro: con una foto vertical el visor llegaba hasta el borde y la barra
-  // de acercamiento se montaba sobre la foto.
-  padding-top: calc(clamp(1rem, 3vw, 2rem) + 44px + 0.75rem);
   isolation: isolate;
   // Los gestos del visor son todos propios (lightbox.js): pellizco, arrastre,
   // doble toque y barrido. Con el valor por defecto el navegador se quedaba el
   // pellizco para ampliar la PÁGINA entera, visor incluido.
   touch-action: none;
   // Cursores del sistema. El de la casa se retira encima del visor
-  // (_cursor.scss): aquí el puntero tiene que decir «acercar», «agarrar» o
-  // «pulsar», y un círculo que sigue al ratón no dice ninguna de las tres —
-  // en la foto ampliada se quedaba como un aro suelto a media pantalla—.
+  // (_cursor.scss): aquí el puntero tiene que decir «acercar», «alejar» o
+  // «pulsar», y un círculo que sigue al ratón no dice ninguna de las tres.
   // `cursor` se hereda, así que con declararlo aquí basta para tapar el
   // `cursor: none` que el reset pone en <html>, <body> y los botones.
   cursor: default;
 
   button { cursor: pointer; }
-  button[aria-disabled="true"] { cursor: default; }
+
+  // Ampliada, un clic fuera de la foto aleja en vez de cerrar (lightbox.js):
+  // el cursor lo dice en todo el visor, no sólo encima de la foto.
+  &.is-ampliada { cursor: zoom-out; }
 
   &.open {
     opacity: 1;
@@ -76,11 +95,19 @@
   }
 }
 
-// La escena: visor, pista y pie, en columna y centrados.
+// La escena: la celda de la foto. Es contenedor de tamaño para que el visor
+// mida contra el hueco REAL que le queda (cqw y cqh), no contra la ventana con
+// un descuento estimado: así llega exactamente al alto disponible, ni un
+// píxel más, sea cual sea el alto del pie o de la pista.
 .lightbox__escena {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  grid-area: escena;
+  align-self: stretch;
+  justify-self: stretch;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
 }
 
 // El visor. Mide lo que mide la FOTO en pantalla, ni un píxel más, y su tamaño
@@ -94,21 +121,26 @@
 // rectángulo que no es la foto) y es el marco que recorta la foto ampliada.
 //
 // El filete va en sombra y no en borde: un borde comería dos píxeles de la
-// proporción.
+// proporción. La sombra honda la despega del fondo: la foto flota.
 .lightbox__img {
   --lb-ratio: 1.5;
-  --lb-ancho: min(90vw, 920px);
-  // El alto que deja la barra de arriba, la pista y el pie (≈16rem en total).
-  --lb-alto: min(70vh, 100vh - 16rem);
 
   position: relative;
-  width: min(var(--lb-ancho), calc(var(--lb-alto) * var(--lb-ratio)));
+  // Respaldo sin unidades de contenedor: el descuento estimado de antes.
+  width: min(86vw, calc((100vh - 9rem) * var(--lb-ratio)));
   aspect-ratio: var(--lb-ratio);
   overflow: hidden;
   border-radius: 4px;
-  box-shadow: 0 0 0 1px var(--line);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 2.5rem 5rem -1.5rem color-mix(in srgb, var(--sombra) 70%, transparent);
   background: color-mix(in srgb, var(--brand-crema) 4%, transparent);
+  // La lupa con + dice lo que hace un clic: acercar justo ahí.
   cursor: zoom-in;
+
+  @supports (width: 1cqw) {
+    width: min(100cqw, calc(100cqh * var(--lb-ratio)));
+  }
 
   img {
     position: absolute;
@@ -125,41 +157,52 @@
     -webkit-user-drag: none;
   }
 
-  // Saltos (botones, teclas, doble toque): se ve el camino. La rueda va en
-  // pasos cortos y seguidos: transición breve que los encadena. Arrastre y
-  // pellizco van sin transición, pegados al dedo.
+  // Saltos (clic, teclas, doble toque): se ve el camino. La rueda y la lupa
+  // van en pasos cortos y seguidos: transición breve que los encadena y
+  // suaviza el temblor de la mano. Arrastre y pellizco van sin transición,
+  // pegados al dedo.
   &.is-animando img { transition: transform 0.34s var(--ease); }
-  &.is-suave img { transition: transform 0.14s var(--ease-out); }
+  &.is-suave img { transition: transform 0.16s var(--ease-out); }
 
-  &.is-ampliada { cursor: grab; }
+  // Ampliada, el clic devuelve la foto: la lupa con −.
+  &.is-ampliada { cursor: zoom-out; }
   &.is-moviendo { cursor: grabbing; }
 }
 
-@supports (height: 1svh) {
-  .lightbox__img { --lb-alto: min(70svh, 100svh - 16rem); }
-}
-
+// El pie, arriba y al centro: la categoría en versales de acento y el nombre
+// en la serif. Con dos renglones como mucho, para que la fila de arriba no le
+// quite a la foto más de lo que ocupa el botón de cerrar.
 .lightbox__cap {
+  grid-area: pie;
+  min-width: 0;
   text-align: center;
-  margin-top: 1.2rem;
-  padding: 0.7rem 1.2rem;
+
+  .t {
+    font-size: 0.66rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--accent-text);
+  }
 
   .n {
+    margin-top: 0.2rem;
     font-family: var(--serif);
     font-weight: 500;
-    font-size: clamp(1.2rem, 3vw, 1.6rem);
+    font-size: clamp(1.1rem, 2.2vw, 1.45rem);
+    line-height: 1.15;
     color: var(--txt-strong);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
-  .t { font-size: 0.66rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--accent-text); }
 }
 
 .lightbox__close {
-  position: absolute;
-  top: clamp(1rem, 3vw, 2rem);
-  right: clamp(1rem, 3vw, 2rem);
-  z-index: 5;
-  width: 52px;
-  height: 52px;
+  grid-area: cerrar;
+  justify-self: end;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
@@ -176,26 +219,22 @@
 }
 
 .lightbox__counter {
-  position: absolute;
-  top: clamp(1.2rem, 3vw, 2.2rem);
-  left: clamp(1rem, 3vw, 2rem);
-  z-index: 5;
+  grid-area: contador;
+  justify-self: start;
   font-family: var(--serif);
   font-size: 0.95rem;
   color: var(--txt-mute);
   letter-spacing: 0.1em;
-  padding: 0.3rem 0.7rem;
+  white-space: nowrap;
 
   b { color: var(--accent-text); font-weight: 500; }
 }
 
+// Las flechas, a los lados de la foto y no encima: su columna es la que deja
+// libre la rejilla, así que la foto nunca queda tapada por un botón.
 .lightbox__nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 5;
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 60%, transparent);
@@ -207,23 +246,31 @@
   transition: background 0.3s, color 0.3s;
 
   &:hover { background: var(--accent); color: var(--on-accent); }
-  &.prev { left: clamp(0.8rem, 3vw, 2.5rem); }
-  &.next { right: clamp(0.8rem, 3vw, 2.5rem); }
+  &.prev { grid-area: anterior; }
+  &.next { grid-area: siguiente; }
 }
 
-// La pista cambia con el estado: sin ampliar dice cómo navegar y acercar;
-// ampliada, cómo recorrer y volver. Sin la opacidad que tenía (0.75): bajaba
-// el texto tenue por debajo de AA sobre el fondo del visor.
 // Una sola foto en el grupo (el retrato de la cocina): sin flechas ni
 // contador, que prometían un «siguiente» que no existe.
+// Ocultos con visibility y no con display: sin ellos la columna izquierda
+// medía cero y la derecha seguía con los 48 px de cerrar, y la foto quedaba
+// 24 px a la izquierda del centro. Así guardan su sitio, y como invisibles no
+// reciben ni foco ni clic.
 .lightbox--sola {
   .lightbox__nav,
-  .lightbox__counter { display: none; }
+  .lightbox__counter { visibility: hidden; }
+
+  // Por lo mismo, la pista deja de ofrecer «← → para navegar».
+  .lightbox__hint-nav { display: none; }
 }
 
+// La pista cambia con el estado: sin ampliar dice cómo acercar y navegar;
+// ampliada, cómo recorrer y volver. Sin opacidad: bajaba el texto tenue por
+// debajo de AA sobre el fondo del visor.
 .lightbox__hint {
+  grid-area: pista;
+  margin: 0;
   text-align: center;
-  margin: 0.7rem 0 0;
   font-size: 0.6rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -236,79 +283,39 @@
   .lightbox__hint-ampliada { display: inline; }
 }
 
-// Sin teclado a la vista (tablet, teléfono) la pista de teclas no sirve.
+// Sin ratón (tablet, teléfono) la pista de clic y teclas no sirve: el
+// acercamiento es el pellizco y el doble toque de siempre. Sin pista, su fila
+// sale de la rejilla: vacía seguía cobrando su separación, y ese alto es de
+// la foto.
 @media (hover: none) {
+  .lightbox {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "contador pie cerrar"
+      "anterior escena siguiente";
+  }
+
   .lightbox__hint { display: none; }
 }
 
-// ── Acercamiento ─────────────────────────────────────────────
-//
-// Arriba al centro, entre el contador y el botón de cerrar: es la barra de
-// herramientas del visor. Las dos lupas en disco, como cerrar y las flechas;
-// en medio, el nivel, que además devuelve la foto a su tamaño. En reposo los
-// extremos que no aplican se apagan, no desaparecen: la barra no cambia de
-// ancho al usarla.
-.lightbox__zoom {
-  position: absolute;
-  top: clamp(1rem, 3vw, 2rem);
-  left: 50%;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transform: translateX(-50%);
-}
-
-.lightbox__zoom-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 60%, transparent);
-  backdrop-filter: blur(6px);
-  color: var(--txt-strong);
-  transition: background-color 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s;
-
-  &:hover:not([aria-disabled="true"]) {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-
-  &[aria-disabled="true"] { opacity: 0.45; }
-}
-
-// El nivel: cifra tabular en la sans de la casa, para que «100 %» y «250 %»
-// ocupen lo mismo y la barra no baile al graduar.
-.lightbox__zoom-nivel {
-  min-width: 4.6rem;
-  padding: 0 0.8rem;
-  font-family: var(--sans);
-  font-size: 0.72rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
-}
-
+// Teléfono: la foto a todo el ancho. Las flechas bajan a la fila de abajo,
+// a los lados del pie y al alcance del pulgar; arriba sólo quedan el contador
+// y cerrar.
 @media (max-width: 620px) {
-  .lightbox__nav { width: 46px; height: 46px; font-size: 1.6rem; }
-  .lightbox__nav.prev { left: 0.6rem; }
-  .lightbox__nav.next { right: 0.6rem; }
-  // Sin pista (es de teclado): el pie es lo único que queda debajo.
-  .lightbox__img { --lb-ancho: 94vw; --lb-alto: min(66vh, 100vh - 13rem); }
-  .lightbox__hint { display: none; }
-  .lightbox__zoom { gap: 2px; }
-  .lightbox__zoom-nivel { min-width: 4rem; padding: 0 0.5rem; }
-}
-
-@supports (height: 1svh) {
-  @media (max-width: 620px) {
-    .lightbox__img { --lb-alto: min(66svh, 100svh - 13rem); }
+  .lightbox {
+    // Explícitas: el bloque de (hover: none) deja dos filas y el teléfono
+    // necesita tres.
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "contador . cerrar"
+      "escena escena escena"
+      "anterior pie siguiente";
+    column-gap: 0.75rem;
   }
+
+  .lightbox__nav { width: 46px; height: 46px; }
+  .lightbox__close { width: 44px; height: 44px; }
+  .lightbox__hint { display: none; }
 }
 
 // ── View Transitions ──────────────────────────────────────────

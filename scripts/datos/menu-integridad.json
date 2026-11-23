@@ -1,7 +1,7 @@
 {
   "formato": "casa-pestalozzi.menu-integridad",
   "version": 1,
-  "sql": "database/menu-restaurante.sql",
+  "sql": "database/deploy.sql",
   "sql_sha256": "54acec0e6773500e5a392d52bb2dfdb2f1969c6c0bc7d2b5406d029ccbae8ceb",
   "menu_preservado_sha256": "49051f6ef17446efef69862a235e4515c5dc7d8b010dad43694cf249402a7bd0",
   "conteos": {
