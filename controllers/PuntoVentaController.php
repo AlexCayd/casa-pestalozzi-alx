@@ -69,6 +69,14 @@ class PuntoVentaController {
                  WHERE rol = 'waiter' AND activo = 1
                  ORDER BY nombre ASC"
             );
+
+            // La carta viaja también en cada refresco: la vista la emite en
+            // línea una sola vez, y la tablet de piso no se recarga en todo el
+            // turno, así que sin esto un platillo dado de baja, un precio
+            // corregido o una categoría apagada en el panel de Menú no llegaban
+            // al POS hasta que alguien recargaba la página a mano.
+            $menuPos = Carta::paraPos();
+            $areasPos = Carta::areasPos();
         } catch (\Throwable $e) {
             error_log('PuntoVentaController::api - ' . $e->getMessage());
             self::errorJson('MAPA_CARGA_FALLIDA');
@@ -103,6 +111,10 @@ class PuntoVentaController {
                     && ($ticket['closed_at'] ?? null) === null
             )),
             'meseros'       => $meserosArr,
+            'menu'          => $menuPos,
+            // (object) para que un catálogo vacío salga como {} y no como [],
+            // que es la forma de window.CP_AREAS (slug => área).
+            'areas'         => (object) $areasPos,
             // Vacío con el servicio de impresión apagado: sin papel esperado
             // no hay nada que avisar.
             'alertas_impresion' => ImpresionAlertaService::pendientes(),

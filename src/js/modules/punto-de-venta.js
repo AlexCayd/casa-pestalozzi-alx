@@ -5611,6 +5611,7 @@ function initMapa() {
         reservaciones = data.reservaciones  || [];
         tickets       = data.tickets        || [];
         meseros       = data.meseros        || [];
+        sincronizarCarta(data.menu, data.areas);
         sincronizarAlertasImpresion(data.alertas_impresion || []);
         temporalConfig = (data.config && data.config.temporal) || temporalConfig;
         posConfig      = (data.config && data.config.pos)      || posConfig;
@@ -5671,6 +5672,27 @@ function initMapa() {
         if (requestTimer) window.clearTimeout(requestTimer);
         if (dataAbortTimer === requestTimer) dataAbortTimer = null;
       });
+  }
+
+  /**
+   * Sustituye la carta con la que llega en cada refresco del mapa.
+   *
+   * Basta con reemplazar las globales: el modal de mesa arma categorías y
+   * platillos desde categoriasMenu() cada vez que se abre, y el sondeo se
+   * pausa mientras está abierto, así que nunca se cambia la carta bajo los
+   * pies de un mesero que está capturando.
+   *
+   * Una carta vacía NO se aplica. Carta::paraPos() devuelve [] también cuando
+   * la consulta falla, y dejar la tablet sin platillos a mitad de turno por un
+   * error transitorio es peor que conservar la última carta buena.
+   */
+  function sincronizarCarta(menu, areas) {
+    if (Array.isArray(menu) && menu.length) {
+      window.CP_MENU = menu;
+    }
+    if (areas && typeof areas === 'object' && !Array.isArray(areas) && Object.keys(areas).length) {
+      window.CP_AREAS = areas;
+    }
   }
 
   function silentRefresh() {

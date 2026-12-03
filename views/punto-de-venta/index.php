@@ -118,7 +118,7 @@ $usuarioJson = json_encode([
     ?>;
   </script>
   <script src="/build/js/bundle.min.js"></script>
-  <script src="/build/js/admin/map.js?v=pos-map-fullwidth-v11"></script>
+  <script src="/build/js/admin/map.js?v=pos-map-fullwidth-v12"></script>
 </body>
 
 </html>
