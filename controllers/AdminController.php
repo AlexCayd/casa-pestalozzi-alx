@@ -400,9 +400,13 @@ class AdminController
             }
 
             // ── Reservaciones por día (buckets del rango) ──────────────
+            // Límite propio y no $limite: el bloque del periodo anterior lo
+            // reasigna a $prevEnd, y como la comparación va siempre encendida
+            // este ciclo no daba una sola vuelta — la gráfica salía vacía.
             $diasR = [];
             $cursorR = strtotime($start);
-            while ($cursorR <= $limite) {
+            $limiteR = strtotime($end);
+            while ($cursorR <= $limiteR) {
                 $diasR[date('Y-m-d', $cursorR)] = 0;
                 $cursorR = strtotime('+1 day', $cursorR);
             }

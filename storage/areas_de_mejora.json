@@ -1,0 +1,45 @@
+{
+    "generado_en": "2026-12-04T14:07:14-06:00",
+    "areas_de_mejora": [
+        {
+            "icono": "clock",
+            "categoria": "TIEMPO DE ESPERA",
+            "titulo": "Reforzar el servicio en horas de alta ocupación",
+            "descripcion": "Los tickets #1034, #1291, #1364 y #1475 reportan lentitud al tomar la orden y esperas por mesa cuando el local está lleno. Programa un mesero adicional en fines de semana y mide el tiempo entre llegada y toma de orden.",
+            "prioridad_tipo": "alta",
+            "prioridad_label": "Prioridad alta"
+        },
+        {
+            "icono": "utensils",
+            "categoria": "CONSISTENCIA EN COCINA",
+            "titulo": "Estandarizar tiempos de salida de platillos",
+            "descripcion": "Los tickets #1053 y #1855 mencionan comida rica pero con demora, y el sabor baja a 2/5 en servicios saturados. Define tiempos objetivo por platillo y una estación de apoyo para los más pedidos en picos de demanda.",
+            "prioridad_tipo": "media",
+            "prioridad_label": "Prioridad media"
+        },
+        {
+            "icono": "message",
+            "categoria": "AMBIENTE Y CONFORT",
+            "titulo": "Controlar el ruido en fin de semana",
+            "descripcion": "Los tickets #1762 y #1587 señalan mucho ruido sábados y domingos. Ajusta el volumen de la música por franja horaria y considera paneles acústicos o una zona más tranquila para familias.",
+            "prioridad_tipo": "media",
+            "prioridad_label": "Prioridad media"
+        },
+        {
+            "icono": "star",
+            "categoria": "PRODUCTOS ESTRELLA",
+            "titulo": "Promover los platillos y cócteles más elogiados",
+            "descripcion": "Los clientes destacan el Aperol Spritz, el espresso martini, la margarita, los tacos de cochinita, el filete en su jugo y el toast de salmón. Destácalos en carta y en recomendaciones del mesero, y úsalos como gancho en redes sociales.",
+            "prioridad_tipo": "oportunidad",
+            "prioridad_label": "Oportunidad"
+        },
+        {
+            "icono": "message",
+            "categoria": "FIDELIZACIÓN",
+            "titulo": "Convertir visitas satisfechas en clientes recurrentes",
+            "descripcion": "Hay muchos primerizos encantados, familias de domingo, celebraciones de cumpleaños y comidas de trabajo. Lanza un programa de lealtad con beneficio en la segunda visita, paquetes para festejos y solicitud de reseña pública tras una experiencia 5/5.",
+            "prioridad_tipo": "continuo",
+            "prioridad_label": "Continuo"
+        }
+    ]
+}
